@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>11544 · 征服王加四位队友，10 回合短开局（队友不吃中盘）</title>
+<style>
+  :root {
+    --bg: #1c1914;
+    --panel: #272218;
+    --ink: #efe6d4;
+    --muted: #9a8f7a;
+    --line: #4a4133;
+    --seat: #322b20;
+    --seat-on: #4a3a22;
+    --gold: #d4a54a;
+    --ally: #3cb89a;
+    --cast: #7aa3c7;
+    --cmd-glow: #f0c45a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", "STSong", "PingFang SC", serif;
+    font-size: 16px; }
+  body { min-height: 100dvh; display: flex; flex-direction: column;
+    padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+  header { padding: 12px 16px 10px; border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-size: 1.1rem; font-weight: 600; letter-spacing: .06em; }
+  header p { margin: 6px 0 0; color: var(--muted); font-size: .8rem; line-height: 1.5; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 8px; font-size: .8rem; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .legend .c i { background: var(--cmd-glow); box-shadow: 0 0 0 3px rgba(240,196,90,.35); }
+  .legend .a i { background: var(--ally); box-shadow: 0 0 0 3px rgba(60,184,154,.35); }
+  .legend .r i { background: var(--cast); box-shadow: 0 0 0 3px rgba(122,163,199,.35); }
+
+  .board-col { padding: 12px 12px 8px; }
+  @media (max-width: 859px) {
+    .board-col { position: sticky; top: 0; z-index: 5; background: var(--bg); }
+  }
+  .field-wrap { width: min(100%, 420px); margin: 0 auto; }
+  .field { position: relative; width: 100%; aspect-ratio: 428 / 540; }
+  .seat { position: absolute; width: 25.2%; height: 16.5%;
+    border: 1px solid var(--line); background: var(--seat); border-radius: 8px;
+    display: flex; align-items: flex-start; justify-content: center; padding-top: 4px;
+    transition: background .25s, border-color .25s, box-shadow .25s; }
+  .seat .lab { font-size: .7rem; color: var(--muted); letter-spacing: .12em; }
+  .seat.buff-ally { background: #1f3a33; border-color: var(--ally);
+    box-shadow: 0 0 0 2px rgba(60,184,154,.5); }
+  .seat.buff-ally .lab { color: var(--ally); }
+  .seat.buff-cmd { background: var(--seat-on); border-color: var(--gold);
+    box-shadow: 0 0 0 2px rgba(212,165,74,.5); }
+  .seat.buff-cmd .lab { color: var(--gold); }
+  .seat.cast-pos { outline: 2px dashed var(--cast); outline-offset: 2px; }
+  .seat.cast-pos .lab { color: var(--cast); }
+  #s-前 { left: 37.4%; top: 1.5%; }
+  #s-左 { left: 3.7%; top: 25.5%; }
+  #s-中 { left: 37.4%; top: 25.5%; }
+  #s-右 { left: 71.1%; top: 25.5%; }
+  #s-后 { left: 37.4%; top: 49.5%; }
+  #s-队后 { left: 37.4%; top: 76%; background: #2a2824; border-style: dashed; }
+
+  .token { position: absolute; width: 18%; height: 5.4%; border-radius: 999px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: .75rem; letter-spacing: .04em; z-index: 2;
+    transition: left .5s ease, top .5s ease, box-shadow .25s, transform .25s, opacity .3s;
+    box-shadow: 0 2px 6px rgba(0,0,0,.35); pointer-events: none; white-space: nowrap; }
+  .token.cmd { background: #d4a54a; color: #2a1f0c; font-weight: 700; z-index: 4; }
+  .token.t { color: #1c1914; font-weight: 600; }
+  .token.t-前 { background: #c97b6a; }
+  .token.t-左 { background: #7e9e6c; }
+  .token.t-中 { background: #6e8fa8; }
+  .token.t-右 { background: #b8885a; }
+  .token.t-后 { background: #8a7aad; }
+  .token.hit-ally { box-shadow: 0 0 0 3px #3cb89a, 0 0 14px rgba(60,184,154,.8); transform: scale(1.08); z-index: 3; }
+  .token.hit-cmd { box-shadow: 0 0 0 3px #f0c45a, 0 0 14px rgba(240,196,90,.85); transform: scale(1.08); z-index: 5; }
+
+  .now { margin: 0 12px; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 8px; padding: 10px 12px; }
+  .now .k { color: var(--muted); font-size: .75rem; letter-spacing: .08em; }
+  .now .v { font-size: 1.05rem; margin: 2px 0 6px; }
+  .now .chain { font-size: .9rem; color: #e6d7b0; line-height: 1.45; }
+  .tag { display: inline-block; margin-top: 6px; margin-right: 6px; font-size: .75rem; padding: 2px 8px;
+    border-radius: 999px; letter-spacing: .04em; }
+  .tag.ally { background: #1f3a33; color: var(--ally); }
+  .tag.cmd { background: #3a3220; color: var(--gold); }
+  .tag.none { background: #2a2824; color: var(--muted); }
+  .tag.cast { background: #243040; color: var(--cast); }
+  .round-zhans { margin-top: 6px; font-size: .9rem; }
+  .round-zhans b { color: var(--gold); font-weight: 600; }
+
+  .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+    background: #241f18; border-top: 1px solid var(--line);
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button { font-family: inherit; background: #3a3226; color: var(--ink);
+    border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px;
+    min-height: 44px; cursor: pointer; font-size: 1rem; -webkit-tap-highlight-color: transparent; }
+  button:hover, button:active { border-color: var(--gold); color: var(--gold); }
+  button.pri { background: #5a4320; border-color: var(--gold); }
+  button:disabled { opacity: .4; cursor: default; }
+  .spd { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: .8rem; flex: 1; min-width: 120px; }
+  .spd input { flex: 1; min-width: 80px; }
+  #round-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  #round-btns button { min-height: 36px; padding: 6px 10px; font-size: .9rem; }
+  #round-btns button.on { border-color: var(--gold); color: var(--gold); }
+
+  details.logbox { margin: 10px 12px 0; border-top: 1px solid var(--line); padding-top: 6px; }
+  details.logbox summary { color: var(--muted); font-size: .85rem; cursor: pointer; padding: 6px 0; }
+  .log { max-height: 40vh; overflow: auto; font-size: .85rem; line-height: 1.7; -webkit-overflow-scrolling: touch; }
+  .log .t { color: var(--gold); margin: 8px 0 2px; }
+  .log .row { padding: 4px 8px; color: var(--muted); border-radius: 4px; }
+  .log .row.on { color: var(--ink); background: #3a3226; }
+
+  .seat.empty .lab { opacity: .5; }
+  .token.moving { z-index: 6; transform: scale(1.12); }
+  .token.cmd.moving { box-shadow: 0 0 0 3px #f0c45a, 0 0 16px rgba(240,196,90,.85); }
+  .token.t.moving { box-shadow: 0 0 0 3px #f27d6a, 0 0 16px rgba(242,125,106,.9); }
+  .swap { margin-top: 8px; font-size: 1rem; color: #ffb199; line-height: 1.55; }
+  .swap b { color: #ffe0d2; font-weight: 700; }
+  #arrows { position: absolute; inset: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 6; overflow: visible; }
+  #arrows path { fill: none; stroke-width: 1.6; }
+  #arrows path.ally { stroke: #f27d6a; }
+  #arrows path.cmd { stroke: #f0c45a; }
+  .note { margin: 8px 12px 16px; font-size: .75rem; color: var(--muted); line-height: 1.55; }
+
+  @media (min-width: 860px) {
+    body { padding-bottom: 0; }
+    .page { flex: 1; display: grid; grid-template-columns: minmax(380px, 460px) 1fr; min-height: 0; }
+    .dock { position: static; padding: 12px 0 0; background: none; border: 0; }
+    .side { padding: 16px 20px 24px; border-left: 1px solid var(--line); overflow: auto; }
+    .now { margin: 0; }
+    details.logbox { margin: 8px 0 0; display: block; }
+    details.logbox[open] .log, .log { max-height: none; }
+  }
+.skill-panel{margin-top:12px;border-top:1px solid var(--line);padding-top:12px;min-width:0}
+.skill-levels{width:100%;border-collapse:collapse;font-size:.78rem;font-variant-numeric:tabular-nums;table-layout:fixed;margin-top:8px}
+.skill-levels th,.skill-levels td{padding:7px 2px;text-align:right;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.skill-levels th:first-child,.skill-levels td:first-child{text-align:left;width:31%}
+.skill-levels tr.casting td{font-weight:bold;color:#f0c45a}.sl-note,#sl-effects{font-size:.73rem;line-height:1.55;color:#aaa;margin:8px 0 0}
+#sl-cast{font-size:.9rem;line-height:1.6;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<header><h1>11544 · 四份终局，队友不吃中盘</h1><p>沿用五人版左翼起步。主轴是 10 回合短开局：第 1 回合只走右排一记封闭式开局，并垫一次干等；偶数回合走后中前，第 3 回合起奇数回合走左右。队友始终不吃布局或中盘。</p><p>结果：Checkmate 只作用于征服王。终局用的是开传承时那条战阵技能的等级，本线是第 10 回合的陈列居中 11544.6757，队友终局也用这个数，不是陈列在前。涛声 8658.5068 全队。四名队友各吃一种终局，均由该等级的陈列居中调用。第 10 回合 9 次主回合行动（含涛声）。终局后五人同在中排；终局持续到第 11 回合结束。本方案不选先攻冲锋。</p><p>条件：沿用“已受同阵影响者不再受移动及载荷影响”的逐人免疫模型，尚未实机验证；战阵本体与棋子是否共用该免疫范围仍待确认。行动数由队友增益解决，不设七次上限。行动/法力未实机验证。</p><p>终局分配仅为演示，可按职业需要替换：原后位用关键局面，原前位用自然行棋，原中位用大行军，原右位用局势发展。每种只使用一次，且同一队友不会交叉吃到第二种终局。封赏令是全队共享，不与终局混算。</p><select id="mode-choice" hidden><option value="五人">五人</option></select><select id="start-choice" hidden><option value="左">左翼</option></select><p id="scenario-summary"></p><div class="legend"><span class="a"><i></i>青绿：送位与终局作用于队友</span><span class="c"><i></i>金色：征服王主链／全体涛声</span></div></header>
+<div class="page">
+  <div class="board-col">
+    <div class="field-wrap">
+      <div class="field" id="field">
+        <svg id="arrows" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <div class="seat" id="s-前"><span class="lab">前排</span></div>
+        <div class="seat" id="s-左"><span class="lab">左翼</span></div>
+        <div class="seat" id="s-中"><span class="lab">中间</span></div>
+        <div class="seat" id="s-右"><span class="lab">右翼</span></div>
+        <div class="seat" id="s-后"><span class="lab">后排</span></div>
+        <div class="seat" id="s-队后"><span class="lab">队伍后方</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="now">
+      <div class="k" id="round-lab">开场</div>
+      <div class="v" id="step-title">尚未开阵</div>
+      <div class="chain" id="step-chain">开场：征服王加四位队友各占一格。</div>
+      <div class="swap" id="swap-line"></div><div id="occupancy" style="font-size:.8rem;line-height:1.6;color:#a7cfdf;margin-top:8px"></div>
+      <div id="step-tag"></div><section class="skill-panel" aria-label="每步技能等级"><div id="sl-cast"></div><table class="skill-levels"><thead><tr><th>征服王技能</th><th>行动前</th><th>行动后</th><th>增减</th></tr></thead><tbody id="sl-rows"></tbody></table><p id="sl-effects"></p><p class="sl-note">当前一步先扣除跨回合到期效果，再锁定施放等级，最后加入本步效果。数值显示两位小数，内部计算不提前取整。</p></section>
+      <div class="round-zhans" id="round-zhans"></div>
+    </div>
+    <div class="dock">
+      <div class="controls">
+        <button type="button" id="btn-prev">上一步</button>
+        <button type="button" class="pri" id="btn-play">播放</button>
+        <button type="button" id="btn-next">下一步</button>
+        <button type="button" id="btn-reset">开场</button>
+        <label class="spd">速度 <input type="range" id="spd" min="400" max="2000" value="1100" step="100"></label>
+      </div>
+      <div id="round-btns"></div>
+    </div>
+    <details class="logbox" open>
+      <summary>回合清单</summary>
+      <div class="log" id="log"></div>
+    </details>
+    <p class="note">原前／中／右／后是队友身份，移动后名称不变。终局的加成保留至第11回合结束，许多其他类别同时被减级，实际必须按需求挑选。终局后五人同在中排。所有等级为模型值。</p>
+  </div>
+</div>
+<script>
+const ALL_SCENARIOS ={"五人":{"左":{"initial_commander":"左","charge":null,"horizon":10,"climax_turn":10,"checkmate_sl":11544.675685684762,"taosheng_sl":8658.506764263571,"checkmate_zone":"中","action_budget_verified":false,"actions":[{"round":1,"kind":"zhan","zone":"后","cast":"右","role":"ally","second":"自由对弈：异色格象","recipients":["右"],"skipped":[],"sl":200.0,"issue":"","call":"卡盖什峰的决战奇袭","sl_before":{"前":205.0,"后":200.0,"中":200.0,"左":215.0,"右":195.0,"涛声":0.0},"expired_effects":[],"new_effect":"","route_before":{"前":"前","中":"中","右":"右","后":"后","C":"左"},"route_after":{"前":"前","中":"中","右":"后","后":"后","C":"左"},"sl_after":{"前":205.0,"后":200.0,"中":200.0,"左":215.0,"右":195.0,"涛声":0.0}},{"round":1,"kind":"zhan","zone":"右","cast":"左","role":"self","second":"布局：封闭式开局","recipients":["C"],"skipped":[],"sl":195.0,"issue":"","call":"米勒巴赫的万里击溃","sl_before":{"前":205.0,"后":200.0,"中":200.0,"左":215.0,"右":195.0,"涛声":0.0},"expired_effects":[],"new_effect":"布局：封闭式开局","route_before":{"前":"前","中":"中","右":"后","后":"后","C":"左"},"route_after":{"前":"前","中":"中","右":"后","后":"后","C":"右"},"sl_after":{"前":335.0,"后":330.0,"中":330.0,"左":215.0,"右":195.0,"涛声":0.0}},{"round":1,"kind":"wait","skill":"干等着","role":"none","issue":"","sl_before":{"前":335.0,"后":330.0,"中":330.0,"左":215.0,"右":195.0,"涛声":0.0},"expired_effects":[],"new_effect":"","sl_after":{"前":335.0,"后":330.0,"中":330.0,"左":215.0,"右":195.0,"涛声":0.0}},{"round":2,"kind":"zhan","zone":"左","cast":"后","role":"ally","second":"自由对弈：异色格象","recipients":["右","后"],"skipped":[],"sl":215.0,"issue":"","call":"阿热瑟河的射杀比蒙","sl_before":{"前":335.0,"后":330.0,"中":330.0,"左":215.0,"右":195.0,"涛声":0.0},"expired_effects":[],"new_effect":"","route_before":{"前":"前","中":"中","右":"后","后":"后","C":"右"},"route_after":{"前":"前","中":"中","右":"左","后":"左","C":"右"},"sl_after":{"前":335.0,"后":330.0,"中":330.0,"左":215.0,"右":195.0,"涛声":0.0}},{"round":2,"kind":"zhan","zone":"后","cast":"右","role":"self","second":"布局：中心开局","recipients":["C"],"skipped":[],"sl":330.0,"issue":"","call":"卡盖什峰的决战奇袭","sl_before":{"前":335.0,"后":330.0,"中":330.0,"左":215.0,"右":195.0,"涛声":0.0},"expired_effects":[],"new_effect":"布局：中心开局","route_before":{"前":"前","中":"中","右":"左","后":"左","C":"右"},"route_after":{"前":"前","中":"中","右":"左","后":"左","C":"后"},"sl_after":{"前":335.0,"后":330.0,"中":460.0,"左":345.0,"右":325.0,"涛声":0.0}},{"round":2,"kind":"zhan","zone":"右","cast":"中","role":"ally","second":"自由对弈：异色格象","recipients":["中"],"skipped":[],"sl":325.0,"issue":"","call":"米勒巴赫的万里击溃","sl_before":{"前":335.0,"后":330.0,"中":460.0,"左":345.0,"右":325.0,"涛声":0.0},"expired_effects":[],"new_effect":"","route_before":{"前":"前","中":"中","右":"左","后":"左","C":"后"},"route_after":{"前":"前","中":"右","右":"左","后":"左","C":"后"},"sl_after":{"前":335.0,"后":330.0,"中":460.0,"左":345.0,"右":325.0,"涛声":0.0}},{"round":2,"kind":"zhan","zone":"中","cast":"后","role":"self","second":"中盘：积极渗透","recipients":["C"],"skipped":[],"sl":460.0,"issue":"","call":"路巴尔港的铁索连环","sl_before":{"前":335.0,"后":330.0,"中":460.0,"左":345.0,"右":325.0,"涛声":0.0},"expired_effects":[],"new_effect":"中盘：积极渗透","route_before":{"前":"前","中":"右","右":"左","后":"左","C":"后"},"route_after":{"前":"前","中":"右","右":"左","后":"左","C":"中"},"sl_after":{"前":519.0,"后":330.0,"中":460.0,"左":529.0,"右":509.0,"涛声":0.0}},{"round":2,"kind":"zhan","zone":"前","cast":"中","role":"self","second":"中盘：双象优势","recipients":["C"],"skipped":[],"sl":519.0,"issue":"","call":"深岩关卡的不落扼守","sl_before":{"前":519.0,"后":330.0,"中":460.0,"左":529.0,"右":509.0,"涛声":0.0},"expired_effects":[],"new_effect":"中盘：双象优势","route_before":{"前":"前","中":"右","右":"左","后":"左","C":"中"},"route_after":{"前":"前","中":"右","右":"左","后":"左","C":"前"},"sl_after":{"前":519.0,"后":330.0,"中":460.0,"左":788.5,"右":768.5,"涛声":0.0}},{"round":2,"kind":"zhan","zone":"后","cast":"左","role":"ally","second":"自由对弈：异色格象","recipients":["后"],"skipped":["右"],"sl":330.0,"issue":"","call":"卡盖什峰的决战奇袭","sl_before":{"前":519.0,"后":330.0,"中":460.0,"左":788.5,"右":768.5,"涛声":0.0},"expired_effects":[],"new_effect":"","route_before":{"前":"前","中":"右","右":"左","后":"左","C":"前"},"route_after":{"前":"前","中":"右","右":"左","后":"后","C":"前"},"sl_after":{"前":519.0,"后":330.0,"中":460.0,"左":788.5,"右":768.5,"涛声":0.0}},{"round":3,"kind":"zhan","zone":"中","cast":"左","role":"ally","second":"自由对弈：异色格象","recipients":["右"],"skipped":[],"sl":330.0,"issue":"","call":"路巴尔港的铁索连环","sl_before":{"前":389.0,"后":200.0,"中":330.0,"左":788.5,"右":768.5,"涛声":0.0},"expired_effects":["布局：封闭式开局"],"new_effect":"","route_before":{"前":"前","中":"右","右":"左","后":"后","C":"前"},"route_after":{"前":"前","中":"右","右":"中","后":"后","C":"前"},"sl_after":{"前":389.0,"后":200.0,"中":330.0,"左":788.5,"右":768.5,"涛声":0.0}},{"round":3,"kind":"zhan","zone":"中","cast":"前","role":"ally","second":"自由对弈：战略防御","recipients":["前"],"skipped":["C"],"sl":330.0,"issue":"","call":"路巴尔港的铁索连环","sl_before":{"前":389.0,"后":200.0,"中":330.0,"左":788.5,"右":768.5,"涛声":0.0},"expired_effects":[],"new_effect":"","route_before":{"前":"前","中":"右","右":"中","后":"后","C":"前"},"route_after":{"前":"中","中":"右","右":"中","后":"后","C":"前"},"sl_after":{"前":389.0,"后":200.0,"中":330.0,"左":788.5,"右":768.5,"涛声":0.0}},{"round":3,"kind":"zhan","zone":"左","cast":"前","role":"self","second":"中盘：质差补偿","recipients":["C"],"skipped":[],"sl":788.5,"issue":"","call":"阿热瑟河的射杀比蒙","sl_before":{"前":389.0,"后":200.0,"中":330.0,"左":788.5,"右":768.5,"涛声":0.0},"expired_effects":[],"new_effect":"中盘：质差补偿","route_before":{"前":"中","中":"右","右":"中","后":"后","C":"前"},"route_after":{"前":"中","中":"右","右":"中","后":"后","C":"左"},"sl_after":{"前":783.25,"后":594.25,"中":330.0,"左":788.5,"右":768.5,"涛声":0.0}},{"round":3,"kind":"zhan","zone":"右","cast":"左","role":"self","second":"中盘：质差补偿","recipients":["C"],"skipped":[],"sl":768.5,"issue":"","call":"米勒巴赫的万里击溃","sl_before":{"前":783.25,"后":594.25,"中":330.0,"左":788.5,"右":768.5,"涛声":0.0},"expired_effects":[],"new_effect":"中盘：质差补偿","route_before":{"前":"中","中":"右","右":"中","后":"后","C":"左"},"route_after":{"前":"中","中":"右","右":"中","后":"后","C":"右"},"sl_after":{"前":1167.5,"后":978.5,"中":330.0,"左":788.5,"右":768.5,"涛声":0.0}},{"round":3,"kind":"zhan","zone":"左","cast":"中","role":"ally","second":"自由对弈：战略防御","recipients":["前"],"skipped":["右"],"sl":788.5,"issue":"","call":"阿热瑟河的射杀比蒙","sl_before":{"前":1167.5,"后":978.5,"中":330.0,"左":788.5,"右":768.5,"涛声":0.0},"expired_effects":[],"new_effect":"","route_before":{"前":"中","中":"右","右":"中","后":"后","C":"右"},"route_after":{"前":"左","中":"右","右":"中","后":"后","C":"右"},"sl_after":{"前":1167.5,"后":978.5,"中":330.0,"左":788.5,"右":768.5,"涛声":0.0}},{"round":4,"kind":"zhan","zone":"左","cast":"右","role":"ally","second":"自由对弈：战略防御","recipients":["中"],"skipped":["C"],"sl":215.0,"issue":"","call":"阿热瑟河的射杀比蒙","sl_before":{"前":983.5,"后":978.5,"中":200.0,"左":215.0,"右":195.0,"涛声":0.0},"expired_effects":["布局：中心开局","中盘：积极渗透","中盘：双象优势"],"new_effect":"","route_before":{"前":"左","中":"右","右":"中","后":"后","C":"右"},"route_after":{"前":"左","中":"左","右":"中","后":"后","C":"右"},"sl_after":{"前":983.5,"后":978.5,"中":200.0,"左":215.0,"右":195.0,"涛声":0.0}},{"round":4,"kind":"zhan","zone":"前","cast":"右","role":"self","second":"中盘：王车易位","recipients":["C"],"skipped":[],"sl":983.5,"issue":"","call":"深岩关卡的不落扼守","sl_before":{"前":983.5,"后":978.5,"中":200.0,"左":215.0,"右":195.0,"涛声":0.0},"expired_effects":[],"new_effect":"中盘：王车易位","route_before":{"前":"左","中":"左","右":"中","后":"后","C":"右"},"route_after":{"前":"左","中":"左","右":"中","后":"后","C":"前"},"sl_after":{"前":983.5,"后":1371.9,"中":200.0,"左":608.4000000000001,"右":588.4000000000001,"涛声":0.0}},{"round":4,"kind":"zhan","zone":"右","cast":"中","role":"ally","second":"自由对弈：战略防御","recipients":["右"],"skipped":[],"sl":588.4000000000001,"issue":"","call":"米勒巴赫的万里击溃","sl_before":{"前":983.5,"后":1371.9,"中":200.0,"左":608.4000000000001,"右":588.4000000000001,"涛声":0.0},"expired_effects":[],"new_effect":"","route_before":{"前":"左","中":"左","右":"中","后":"后","C":"前"},"route_after":{"前":"左","中":"左","右":"右","后":"后","C":"前"},"sl_after":{"前":983.5,"后":1371.9,"中":200.0,"左":608.4000000000001,"右":588.4000000000001,"涛声":0.0}},{"round":4,"kind":"zhan","zone":"中","cast":"前","role":"self","second":"布局：扩张式开局","recipients":["C"],"skipped":[],"sl":200.0,"issue":"","call":"路巴尔港的铁索连环","sl_before":{"前":983.5,"后":1371.9,"中":200.0,"左":608.4000000000001,"右":588.4000000000001,"涛声":0.0},"expired_effects":[],"new_effect":"布局：扩张式开局","route_before":{"前":"左","中":"左","右":"右","后":"后","C":"前"},"route_after":{"前":"左","中":"左","右":"右","后":"后","C":"中"},"sl_after":{"前":983.5,"后":1371.9,"中":200.0,"左":748.4000000000001,"右":728.4000000000001,"涛声":0.0}},{"round":4,"kind":"zhan","zone":"后","cast":"中","role":"self","second":"中盘：双象优势","recipients":["C"],"skipped":[],"sl":1371.9,"issue":"","call":"卡盖什峰的决战奇袭","sl_before":{"前":983.5,"后":1371.9,"中":200.0,"左":748.4000000000001,"右":728.4000000000001,"涛声":0.0},"expired_effects":[],"new_effect":"中盘：双象优势","route_before":{"前":"左","中":"左","右":"右","后":"后","C":"中"},"route_after":{"前":"左","中":"左","右":"右","后":"后","C":"后"},"sl_after":{"前":983.5,"后":1371.9,"中":200.0,"左":1434.3500000000001,"右":1414.3500000000001,"涛声":0.0}},{"round":4,"kind":"zhan","zone":"中","cast":"左","role":"ally","second":"自由对弈：战略防御","recipients":["中"],"skipped":["前"],"sl":200.0,"issue":"","call":"路巴尔港的铁索连环","sl_before":{"前":983.5,"后":1371.9,"中":200.0,"左":1434.3500000000001,"右":1414.3500000000001,"涛声":0.0},"expired_effects":[],"new_effect":"","route_before":{"前":"左","中":"左","右":"右","后":"后","C":"后"},"route_after":{"前":"左","中":"中","右":"右","后":"后","C":"后"},"sl_after":{"前":983.5,"后":1371.9,"中":200.0,"左":1434.3500000000001,"右":1414.3500000000001,"涛声":0.0}},{"round":5,"kind":"zhan","zone":"前","cast":"左","role":"ally","second":"自由对弈：交汇点","recipients":["前"],"skipped":[],"sl":205.0,"issue":"","call":"深岩关卡的不落扼守","sl_before":{"前":205.0,"后":593.4000000000001,"中":200.0,"左":1434.3500000000001,"右":1414.3500000000001,"涛声":0.0},"expired_effects":["中盘：质差补偿"],"new_effect":"","route_before":{"前":"左","中":"中","右":"右","后":"后","C":"后"},"route_after":{"前":"前","中":"中","右":"右","后":"后","C":"后"},"sl_after":{"前":205.0,"后":593.4000000000001,"中":200.0,"左":1434.3500000000001,"右":1414.3500000000001,"涛声":0.0}},{"round":5,"kind":"zhan","zone":"中","cast":"后","role":"ally","second":"自由对弈：交汇点","recipients":["后"],"skipped":["C"],"sl":200.0,"issue":"","call":"路巴尔港的铁索连环","sl_before":{"前":205.0,"后":593.4000000000001,"中":200.0,"左":1434.3500000000001,"右":1414.3500000000001,"涛声":0.0},"expired_effects":[],"new_effect":"","route_before":{"前":"前","中":"中","右":"右","后":"后","C":"后"},"route_after":{"前":"前","中":"中","右":"右","后":"中","C":"后"},"sl_after":{"前":205.0,"后":593.4000000000001,"中":200.0,"左":1434.3500000000001,"右":1414.3500000000001,"涛声":0.0}},{"round":5,"kind":"zhan","zone":"左","cast":"后","role":"self","second":"中盘：子力价值","recipients":["C"],"skipped":[],"sl":1434.3500000000001,"issue":"","call":"阿热瑟河的射杀比蒙","sl_before":{"前":205.0,"后":593.4000000000001,"中":200.0,"左":1434.3500000000001,"右":1414.3500000000001,"涛声":0.0},"expired_effects":[],"new_effect":"中盘：子力价值","route_before":{"前":"前","中":"中","右":"右","后":"中","C":"后"},"route_after":{"前":"前","中":"中","右":"右","后":"中","C":"左"},"sl_after":{"前":635.3050000000001,"后":1023.7050000000002,"中":630.3050000000001,"左":1864.6550000000002,"右":1844.6550000000002,"涛声":0.0}},{"round":5,"kind":"zhan","zone":"右","cast":"左","role":"self","second":"中盘：控制联合","recipients":["C"],"skipped":[],"sl":1844.6550000000002,"issue":"","call":"米勒巴赫的万里击溃","sl_before":{"前":635.3050000000001,"后":1023.7050000000002,"中":630.3050000000001,"左":1864.6550000000002,"右":1844.6550000000002,"涛声":0.0},"expired_effects":[],"new_effect":"中盘：控制联合","route_before":{"前":"前","中":"中","右":"右","后":"中","C":"左"},"route_after":{"前":"前","中":"中","右":"右","后":"中","C":"右"},"sl_after":{"前":635.3050000000001,"后":2130.4980000000005,"中":1737.0980000000002,"左":1864.6550000000002,"右":1844.6550000000002,"涛声":0.0}},{"round":5,"kind":"zhan","zone":"左","cast":"中","role":"ally","second":"自由对弈：交汇点","recipients":["后"],"skipped":["中"],"sl":1864.6550000000002,"issue":"","call":"阿热瑟河的射杀比蒙","sl_before":{"前":635.3050000000001,"后":2130.4980000000005,"中":1737.0980000000002,"左":1864.6550000000002,"右":1844.6550000000002,"涛声":0.0},"expired_effects":[],"new_effect":"","route_before":{"前":"前","中":"中","右":"右","后":"中","C":"右"},"route_after":{"前":"前","中":"中","右":"右","后":"左","C":"右"},"sl_after":{"前":635.3050000000001,"后":2130.4980000000005,"中":1737.0980000000002,"左":1864.6550000000002,"右":1844.6550000000002,"涛声":0.0}},{"round":6,"kind":"zhan","zone":"左","cast":"右","role":"ally","second":"自由对弈：交汇点","recipients":["右"],"skipped":["C"],"sl":645.3050000000001,"issue":"","call":"阿热瑟河的射杀比蒙","sl_before":{"前":635.3050000000001,"后":1737.0980000000002,"中":1737.0980000000002,"左":645.3050000000001,"右":625.3050000000001,"涛声":0.0},"expired_effects":["中盘：王车易位","布局：扩张式开局","中盘：双象优势"],"new_effect":"","route_before":{"前":"前","中":"中","右":"右","后":"左","C":"右"},"route_after":{"前":"前","中":"中","右":"左","后":"左","C":"右"},"sl_after":{"前":635.3050000000001,"后":1737.0980000000002,"中":1737.0980000000002,"左":645.3050000000001,"右":625.3050000000001,"涛声":0.0}},{"round":6,"kind":"zhan","zone":"后","cast":"右","role":"self","second":"中盘：兵形走法","recipients":["C"],"skipped":[],"sl":1737.0980000000002,"issue":"","call":"卡盖什峰的决战奇袭","sl_before":{"前":635.3050000000001,"后":1737.0980000000002,"中":1737.0980000000002,"左":645.3050000000001,"右":625.3050000000001,"涛声":0.0},"expired_effects":[],"new_effect":"中盘：兵形走法","route_before":{"前":"前","中":"中","右":"左","后":"左","C":"右"},"route_after":{"前":"前","中":"中","右":"左","后":"左","C":"后"},"sl_after":{"前":1503.8540000000003,"后":1737.0980000000002,"中":2605.6470000000004,"左":645.3050000000001,"右":625.3050000000001,"涛声":0.0}},{"round":6,"kind":"zhan","zone":"右","cast":"中","role":"ally","second":"自由对弈：交汇点","recipients":["中"],"skipped":[],"sl":625.3050000000001,"issue":"","call":"米勒巴赫的万里击溃","sl_before":{"前":1503.8540000000003,"后":1737.0980000000002,"中":2605.6470000000004,"左":645.3050000000001,"右":625.3050000000001,"涛声":0.0},"expired_effects":[],"new_effect":"","route_before":{"前":"前","中":"中","右":"左","后":"左","C":"后"},"route_after":{"前":"前","中":"右","右":"左","后":"左","C":"后"},"sl_after":{"前":1503.8540000000003,"后":1737.0980000000002,"中":2605.6470000000004,"左":645.3050000000001,"右":625.3050000000001,"涛声":0.0}},{"round":6,"kind":"zhan","zone":"中","cast":"后","role":"self","second":"中盘：积极渗透","recipients":["C"],"skipped":[],"sl":2605.6470000000004,"issue":"","call":"路巴尔港的铁索连环","sl_before":{"前":1503.8540000000003,"后":1737.0980000000002,"中":2605.6470000000004,"左":645.3050000000001,"右":625.3050000000001,"涛声":0.0},"expired_effects":[],"new_effect":"中盘：积极渗透","route_before":{"前":"前","中":"右","右":"左","后":"左","C":"后"},"route_after":{"前":"前","中":"右","右":"左","后":"左","C":"中"},"sl_after":{"前":2546.112800000001,"后":1737.0980000000002,"中":2605.6470000000004,"左":1687.5638000000004,"右":1667.5638000000004,"涛声":0.0}},{"round":6,"kind":"zhan","zone":"前","cast":"中","role":"self","second":"中盘：狂战士弈法","recipients":["C"],"skipped":[],"sl":2546.112800000001,"issue":"","call":"深岩关卡的不落扼守","sl_before":{"前":2546.112800000001,"后":1737.0980000000002,"中":2605.6470000000004,"左":1687.5638000000004,"右":1667.5638000000004,"涛声":0.0},"expired_effects":[],"new_effect":"中盘：狂战士弈法","route_before":{"前":"前","中":"右","右":"左","后":"左","C":"中"},"route_after":{"前":"前","中":"右","右":"左","后":"左","C":"前"},"sl_after":{"前":2546.112800000001,"后":1737.0980000000002,"中":2605.6470000000004,"左":3215.231480000001,"右":3195.231480000001,"涛声":0.0}},{"round":6,"kind":"zhan","zone":"中","cast":"左","role":"ally","second":"自由对弈：三次重复","recipients":["右"],"skipped":["后"],"sl":2605.6470000000004,"issue":"","call":"路巴尔港的铁索连环","sl_before":{"前":2546.112800000001,"后":1737.0980000000002,"中":2605.6470000000004,"左":3215.231480000001,"右":3195.231480000001,"涛声":0.0},"expired_effects":[],"new_effect":"","route_before":{"前":"前","中":"右","右":"左","后":"左","C":"前"},"route_after":{"前":"前","中":"右","右":"中","后":"左","C":"前"},"sl_after":{"前":2546.112800000001,"后":1737.0980000000002,"中":2605.6470000000004,"左":3215.231480000001,"右":3195.231480000001,"涛声":0.0}},{"round":7,"kind":"zhan","zone":"后","cast":"左","role":"ally","second":"自由对弈：三次重复","recipients":["后"],"skipped":[],"sl":200.0,"issue":"","call":"卡盖什峰的决战奇袭","sl_before":{"前":2115.8078000000005,"后":200.0,"中":1068.549,"左":2784.926480000001,"右":2764.926480000001,"涛声":0.0},"expired_effects":["中盘：子力价值","中盘：控制联合"],"new_effect":"","route_before":{"前":"前","中":"右","右":"中","后":"左","C":"前"},"route_after":{"前":"前","中":"右","右":"中","后":"后","C":"前"},"sl_after":{"前":2115.8078000000005,"后":200.0,"中":1068.549,"左":2784.926480000001,"右":2764.926480000001,"涛声":0.0}},{"round":7,"kind":"zhan","zone":"中","cast":"前","role":"ally","second":"自由对弈：三次重复","recipients":["前"],"skipped":["C"],"sl":1068.549,"issue":"","call":"路巴尔港的铁索连环","sl_before":{"前":2115.8078000000005,"后":200.0,"中":1068.549,"左":2784.926480000001,"右":2764.926480000001,"涛声":0.0},"expired_effects":[],"new_effect":"","route_before":{"前":"前","中":"右","右":"中","后":"后","C":"前"},"route_after":{"前":"中","中":"右","右":"中","后":"后","C":"前"},"sl_after":{"前":2115.8078000000005,"后":200.0,"中":1068.549,"左":2784.926480000001,"右":2764.926480000001,"涛声":0.0}},{"round":7,"kind":"zhan","zone":"左","cast":"前","role":"self","second":"中盘：子力价值","recipients":["C"],"skipped":[],"sl":2784.926480000001,"issue":"","call":"阿热瑟河的射杀比蒙","sl_before":{"前":2115.8078000000005,"后":200.0,"中":1068.549,"左":2784.926480000001,"右":2764.926480000001,"涛声":0.0},"expired_effects":[],"new_effect":"中盘：子力价值","route_before":{"前":"中","中":"右","右":"中","后":"后","C":"前"},"route_after":{"前":"中","中":"右","右":"中","后":"后","C":"左"},"sl_after":{"前":2951.2857440000007,"后":1035.4779440000002,"中":1904.0269440000002,"左":3620.404424000001,"右":3600.404424000001,"涛声":0.0}},{"round":7,"kind":"zhan","zone":"右","cast":"左","role":"self","second":"中盘：阻塞战术","recipients":["C"],"skipped":[],"sl":3600.404424000001,"issue":"","call":"米勒巴赫的万里击溃","sl_before":{"前":2951.2857440000007,"后":1035.4779440000002,"中":1904.0269440000002,"左":3620.404424000001,"右":3600.404424000001,"涛声":0.0},"expired_effects":[],"new_effect":"中盘：阻塞战术","route_before":{"前":"中","中":"右","右":"中","后":"后","C":"左"},"route_after":{"前":"中","中":"右","右":"中","后":"后","C":"右"},"sl_after":{"前":5111.528398400002,"后":1035.4779440000002,"中":4064.2695984000006,"左":3620.404424000001,"右":3600.404424000001,"涛声":0.0}},{"round":7,"kind":"zhan","zone":"左","cast":"中","role":"ally","second":"自由对弈：三次重复","recipients":["前"],"skipped":["右"],"sl":3620.404424000001,"issue":"","call":"阿热瑟河的射杀比蒙","sl_before":{"前":5111.528398400002,"后":1035.4779440000002,"中":4064.2695984000006,"左":3620.404424000001,"右":3600.404424000001,"涛声":0.0},"expired_effects":[],"new_effect":"","route_before":{"前":"中","中":"右","右":"中","后":"后","C":"右"},"route_after":{"前":"左","中":"右","右":"中","后":"后","C":"右"},"sl_after":{"前":5111.528398400002,"后":1035.4779440000002,"中":4064.2695984000006,"左":3620.404424000001,"右":3600.404424000001,"涛声":0.0}},{"round":8,"kind":"zhan","zone":"左","cast":"右","role":"ally","second":"自由对弈：三次重复","recipients":["中"],"skipped":["C"],"sl":1050.4779440000002,"issue":"","call":"阿热瑟河的射杀比蒙","sl_before":{"前":3200.7205984000007,"后":1035.4779440000002,"中":3195.7205984000007,"左":1050.4779440000002,"右":1030.4779440000002,"涛声":0.0},"expired_effects":["中盘：兵形走法","中盘：积极渗透","中盘：狂战士弈法"],"new_effect":"","route_before":{"前":"左","中":"右","右":"中","后":"后","C":"右"},"route_after":{"前":"左","中":"左","右":"中","后":"后","C":"右"},"sl_after":{"前":3200.7205984000007,"后":1035.4779440000002,"中":3195.7205984000007,"左":1050.4779440000002,"右":1030.4779440000002,"涛声":0.0}},{"round":8,"kind":"zhan","zone":"前","cast":"右","role":"self","second":"中盘：子力价值","recipients":["C"],"skipped":[],"sl":3200.7205984000007,"issue":"","call":"深岩关卡的不落扼守","sl_before":{"前":3200.7205984000007,"后":1035.4779440000002,"中":3195.7205984000007,"左":1050.4779440000002,"右":1030.4779440000002,"涛声":0.0},"expired_effects":[],"new_effect":"中盘：子力价值","route_before":{"前":"左","中":"左","右":"中","后":"后","C":"右"},"route_after":{"前":"左","中":"左","右":"中","后":"后","C":"前"},"sl_after":{"前":4160.936777920001,"后":1995.6941235200004,"中":4155.936777920001,"左":2010.6941235200004,"右":1990.6941235200004,"涛声":0.0}},{"round":8,"kind":"zhan","zone":"右","cast":"中","role":"ally","second":"自由对弈：无子可动","recipients":["右"],"skipped":[],"sl":1990.6941235200004,"issue":"","call":"米勒巴赫的万里击溃","sl_before":{"前":4160.936777920001,"后":1995.6941235200004,"中":4155.936777920001,"左":2010.6941235200004,"右":1990.6941235200004,"涛声":0.0},"expired_effects":[],"new_effect":"","route_before":{"前":"左","中":"左","右":"中","后":"后","C":"前"},"route_after":{"前":"左","中":"左","右":"右","后":"后","C":"前"},"sl_after":{"前":4160.936777920001,"后":1995.6941235200004,"中":4155.936777920001,"左":2010.6941235200004,"右":1990.6941235200004,"涛声":0.0}},{"round":8,"kind":"zhan","zone":"中","cast":"前","role":"self","second":"中盘：王车易位","recipients":["C"],"skipped":[],"sl":4155.936777920001,"issue":"","call":"路巴尔港的铁索连环","sl_before":{"前":4160.936777920001,"后":1995.6941235200004,"中":4155.936777920001,"左":2010.6941235200004,"右":1990.6941235200004,"涛声":0.0},"expired_effects":[],"new_effect":"中盘：王车易位","route_before":{"前":"左","中":"左","右":"右","后":"后","C":"前"},"route_after":{"前":"左","中":"左","右":"右","后":"后","C":"中"},"sl_after":{"前":4160.936777920001,"后":3658.0688346880006,"中":4155.936777920001,"左":3673.0688346880006,"右":3653.0688346880006,"涛声":0.0}},{"round":8,"kind":"zhan","zone":"后","cast":"中","role":"self","second":"中盘：狂战士弈法","recipients":["C"],"skipped":[],"sl":3658.0688346880006,"issue":"","call":"卡盖什峰的决战奇袭","sl_before":{"前":4160.936777920001,"后":3658.0688346880006,"中":4155.936777920001,"左":3673.0688346880006,"右":3653.0688346880006,"涛声":0.0},"expired_effects":[],"new_effect":"中盘：狂战士弈法","route_before":{"前":"左","中":"左","右":"右","后":"后","C":"中"},"route_after":{"前":"左","中":"左","右":"右","后":"后","C":"后"},"sl_after":{"前":4160.936777920001,"后":3658.0688346880006,"中":4155.936777920001,"左":5867.910135500801,"右":5847.910135500801,"涛声":0.0}},{"round":8,"kind":"zhan","zone":"中","cast":"左","role":"ally","second":"自由对弈：无子可动","recipients":["中"],"skipped":["前"],"sl":4155.936777920001,"issue":"","call":"路巴尔港的铁索连环","sl_before":{"前":4160.936777920001,"后":3658.0688346880006,"中":4155.936777920001,"左":5867.910135500801,"右":5847.910135500801,"涛声":0.0},"expired_effects":[],"new_effect":"","route_before":{"前":"左","中":"左","右":"右","后":"后","C":"后"},"route_after":{"前":"左","中":"中","右":"右","后":"后","C":"后"},"sl_after":{"前":4160.936777920001,"后":3658.0688346880006,"中":4155.936777920001,"左":5867.910135500801,"右":5847.910135500801,"涛声":0.0}},{"round":8,"kind":"zhan","zone":"前","cast":"后","role":"ally","second":"自由对弈：无子可动","recipients":["后"],"skipped":["C"],"sl":4160.936777920001,"issue":"","call":"深岩关卡的不落扼守","sl_before":{"前":4160.936777920001,"后":3658.0688346880006,"中":4155.936777920001,"左":5867.910135500801,"右":5847.910135500801,"涛声":0.0},"expired_effects":[],"new_effect":"","route_before":{"前":"左","中":"中","右":"右","后":"后","C":"后"},"route_after":{"前":"左","中":"中","右":"右","后":"前","C":"后"},"sl_after":{"前":4160.936777920001,"后":3658.0688346880006,"中":4155.936777920001,"左":5867.910135500801,"右":5847.910135500801,"涛声":0.0}},{"round":9,"kind":"zhan","zone":"右","cast":"后","role":"self","second":"中盘：子力价值","recipients":["C"],"skipped":[],"sl":5012.4321915008,"issue":"","call":"米勒巴赫的万里击溃","sl_before":{"前":1165.2161795200002,"后":2822.5908906880004,"中":1160.2161795200002,"左":5032.4321915008,"右":5012.4321915008,"涛声":0.0},"expired_effects":["中盘：子力价值","中盘：阻塞战术"],"new_effect":"中盘：子力价值","route_before":{"前":"左","中":"中","右":"右","后":"前","C":"后"},"route_after":{"前":"左","中":"中","右":"右","后":"前","C":"右"},"sl_after":{"前":2668.94583697024,"后":4326.32054813824,"中":2663.94583697024,"左":6536.16184895104,"右":6516.16184895104,"涛声":0.0}},{"round":9,"kind":"zhan","zone":"后","cast":"前","role":"ally","second":"自由对弈：无子可动","recipients":["后"],"skipped":[],"sl":4326.32054813824,"issue":"","call":"卡盖什峰的决战奇袭","sl_before":{"前":2668.94583697024,"后":4326.32054813824,"中":2663.94583697024,"左":6536.16184895104,"右":6516.16184895104,"涛声":0.0},"expired_effects":[],"new_effect":"","route_before":{"前":"左","中":"中","右":"右","后":"前","C":"右"},"route_after":{"前":"左","中":"中","右":"右","后":"后","C":"右"},"sl_after":{"前":2668.94583697024,"后":4326.32054813824,"中":2663.94583697024,"左":6536.16184895104,"右":6516.16184895104,"涛声":0.0}},{"round":9,"kind":"zhan","zone":"前","cast":"右","role":"ally","second":"自由对弈：无子可动","recipients":["右"],"skipped":["C"],"sl":2668.94583697024,"issue":"","call":"深岩关卡的不落扼守","sl_before":{"前":2668.94583697024,"后":4326.32054813824,"中":2663.94583697024,"左":6536.16184895104,"右":6516.16184895104,"涛声":0.0},"expired_effects":[],"new_effect":"","route_before":{"前":"左","中":"中","右":"右","后":"后","C":"右"},"route_after":{"前":"左","中":"中","右":"前","后":"后","C":"右"},"sl_after":{"前":2668.94583697024,"后":4326.32054813824,"中":2663.94583697024,"左":6536.16184895104,"右":6516.16184895104,"涛声":0.0}},{"round":9,"kind":"zhan","zone":"左","cast":"右","role":"self","second":"中盘：阻塞战术","recipients":["C"],"skipped":[],"sl":6536.16184895104,"issue":"","call":"阿热瑟河的射杀比蒙","sl_before":{"前":2668.94583697024,"后":4326.32054813824,"中":2663.94583697024,"左":6536.16184895104,"右":6516.16184895104,"涛声":0.0},"expired_effects":[],"new_effect":"中盘：阻塞战术","route_before":{"前":"左","中":"中","右":"前","后":"后","C":"右"},"route_after":{"前":"左","中":"中","右":"前","后":"后","C":"左"},"sl_after":{"前":6590.642946340864,"后":4326.32054813824,"中":6585.642946340864,"左":6536.16184895104,"右":6516.16184895104,"涛声":0.0}},{"round":9,"kind":"zhan","zone":"右","cast":"左","role":"ally","second":"自由对弈：皇家捉双","recipients":["前"],"skipped":["C"],"sl":6516.16184895104,"issue":"","call":"米勒巴赫的万里击溃","sl_before":{"前":6590.642946340864,"后":4326.32054813824,"中":6585.642946340864,"左":6536.16184895104,"右":6516.16184895104,"涛声":0.0},"expired_effects":[],"new_effect":"","route_before":{"前":"左","中":"中","右":"前","后":"后","C":"左"},"route_after":{"前":"右","中":"中","右":"前","后":"后","C":"左"},"sl_after":{"前":6590.642946340864,"后":4326.32054813824,"中":6585.642946340864,"左":6536.16184895104,"右":6516.16184895104,"涛声":0.0}},{"round":9,"kind":"zhan","zone":"左","cast":"前","role":"ally","second":"自由对弈：皇家捉双","recipients":["右"],"skipped":[],"sl":6536.16184895104,"issue":"","call":"阿热瑟河的射杀比蒙","sl_before":{"前":6590.642946340864,"后":4326.32054813824,"中":6585.642946340864,"左":6536.16184895104,"右":6516.16184895104,"涛声":0.0},"expired_effects":[],"new_effect":"","route_before":{"前":"右","中":"中","右":"前","后":"后","C":"左"},"route_after":{"前":"右","中":"中","右":"左","后":"后","C":"左"},"sl_after":{"前":6590.642946340864,"后":4326.32054813824,"中":6585.642946340864,"左":6536.16184895104,"右":6516.16184895104,"涛声":0.0}},{"round":10,"kind":"zhan","zone":"前","cast":"左","role":"self","second":"中盘：控制联合","recipients":["C"],"skipped":["右"],"sl":5630.426766820864,"issue":"","call":"深岩关卡的不落扼守","sl_before":{"前":5630.426766820864,"后":1703.72965745024,"中":5625.426766820864,"左":1718.72965745024,"右":1698.72965745024,"涛声":0.0},"expired_effects":["中盘：子力价值","中盘：王车易位","中盘：狂战士弈法"],"new_effect":"中盘：控制联合","route_before":{"前":"右","中":"中","右":"左","后":"后","C":"左"},"route_after":{"前":"右","中":"中","右":"左","后":"后","C":"前"},"sl_after":{"前":5630.426766820864,"后":5081.985717542759,"中":9003.682826913382,"左":1718.72965745024,"右":1698.72965745024,"涛声":0.0}},{"round":10,"kind":"zhan","zone":"后","cast":"前","role":"self","second":"中盘：兵形走法","recipients":["C"],"skipped":[],"sl":5081.985717542759,"issue":"","call":"卡盖什峰的决战奇袭","sl_before":{"前":5630.426766820864,"后":5081.985717542759,"中":9003.682826913382,"左":1718.72965745024,"右":1698.72965745024,"涛声":0.0},"expired_effects":[],"new_effect":"中盘：兵形走法","route_before":{"前":"右","中":"中","右":"左","后":"后","C":"前"},"route_after":{"前":"右","中":"中","右":"左","后":"后","C":"后"},"sl_after":{"前":8171.419625592243,"后":5081.985717542759,"中":11544.675685684762,"左":1718.72965745024,"右":1698.72965745024,"涛声":0.0}},{"round":10,"kind":"zhan","zone":"前","cast":"后","role":"ally","second":"自由对弈：皇家捉双","recipients":["后"],"skipped":["C"],"sl":8171.419625592243,"issue":"","call":"深岩关卡的不落扼守","sl_before":{"前":8171.419625592243,"后":5081.985717542759,"中":11544.675685684762,"左":1718.72965745024,"右":1698.72965745024,"涛声":0.0},"expired_effects":[],"new_effect":"","route_before":{"前":"右","中":"中","右":"左","后":"后","C":"后"},"route_after":{"前":"右","中":"中","右":"左","后":"前","C":"后"},"sl_after":{"前":8171.419625592243,"后":5081.985717542759,"中":11544.675685684762,"左":1718.72965745024,"右":1698.72965745024,"涛声":0.0}},{"round":10,"kind":"zhan","zone":"中","cast":"后","role":"self","second":"将军：Checkmate","recipients":["C"],"skipped":[],"sl":11544.675685684762,"issue":"","call":"路巴尔港的铁索连环","sl_before":{"前":8171.419625592243,"后":5081.985717542759,"中":11544.675685684762,"左":1718.72965745024,"右":1698.72965745024,"涛声":0.0},"expired_effects":[],"new_effect":"将军：Checkmate","route_before":{"前":"右","中":"中","右":"左","后":"前","C":"后"},"route_after":{"前":"右","中":"中","右":"左","后":"前","C":"中"},"sl_after":{"前":8171.419625592243,"后":5081.985717542759,"中":11544.675685684762,"左":1718.72965745024,"右":1698.72965745024,"涛声":8658.506764263571}},{"round":10,"kind":"special","skill":"传承：大陆尽头的涛声","call":"与百族联盟的封赏令","cast":"中","role":"self","sl":8658.506764263571,"issue":"","sl_before":{"前":8171.419625592243,"后":5081.985717542759,"中":11544.675685684762,"左":1718.72965745024,"右":1698.72965745024,"涛声":8658.506764263571},"expired_effects":[],"new_effect":"","sl_after":{"前":8171.419625592243,"后":5081.985717542759,"中":11544.675685684762,"左":1718.72965745024,"右":1698.72965745024,"涛声":8658.506764263571}},{"round":10,"kind":"zhan","zone":"中","cast":"中","role":"ally","second":"终局：大行军","recipients":["中"],"skipped":["C"],"sl":11544.675685684762,"issue":"","call":"路巴尔港的铁索连环","sl_before":{"前":8171.419625592243,"后":5081.985717542759,"中":11544.675685684762,"左":1718.72965745024,"右":1698.72965745024,"涛声":8658.506764263571},"expired_effects":[],"new_effect":"","route_before":{"前":"右","中":"中","右":"左","后":"前","C":"中"},"route_after":{"前":"右","中":"中","右":"左","后":"前","C":"中"},"sl_after":{"前":8171.419625592243,"后":5081.985717542759,"中":11544.675685684762,"左":1718.72965745024,"右":1698.72965745024,"涛声":8658.506764263571},"payload_note":"终局分配为演示；本步受术者：中。所需类别获加成，其他多种类别会减级。","endgame_positive":[{"category":"领导才能","modifier":"+17%*SL","value":1962.5948665664098,"duration":"1"},{"category":"机动","modifier":"+17%*SL","value":1962.5948665664098,"duration":"1"},{"category":"领导才能派生","modifier":"+8%*SL","value":923.574054854781,"duration":"1"},{"category":"卑鄙伎俩","modifier":"+17%*SL","value":1962.5948665664098,"duration":"1"},{"category":"常胜：心灵读取","modifier":"+17%*SL","value":1962.5948665664098,"duration":"1"}]},{"round":10,"kind":"zhan","zone":"中","cast":"右","role":"ally","second":"终局：自然行棋","recipients":["前"],"skipped":[],"sl":11544.675685684762,"issue":"","call":"路巴尔港的铁索连环","sl_before":{"前":8171.419625592243,"后":5081.985717542759,"中":11544.675685684762,"左":1718.72965745024,"右":1698.72965745024,"涛声":8658.506764263571},"expired_effects":[],"new_effect":"","route_before":{"前":"右","中":"中","右":"左","后":"前","C":"中"},"route_after":{"前":"中","中":"中","右":"左","后":"前","C":"中"},"sl_after":{"前":8171.419625592243,"后":5081.985717542759,"中":11544.675685684762,"左":1718.72965745024,"右":1698.72965745024,"涛声":8658.506764263571},"payload_note":"终局分配为演示；本步受术者：前。所需类别获加成，其他多种类别会减级。","endgame_positive":[{"category":"草药知识","modifier":"+10%*SL","value":1154.4675685684763,"duration":"1"},{"category":"德鲁伊魔法","modifier":"+17%*SL","value":1962.5948665664098,"duration":"1"},{"category":"鬃属","modifier":"+17%*SL","value":1962.5948665664098,"duration":"1"},{"category":"羽属","modifier":"+17%*SL","value":1962.5948665664098,"duration":"1"},{"category":"鳞属","modifier":"+17%*SL","value":1962.5948665664098,"duration":"1"},{"category":"自然之道","modifier":"+17%*SL","value":1962.5948665664098,"duration":"1"}]},{"round":10,"kind":"zhan","zone":"中","cast":"前","role":"ally","second":"终局：关键局面","recipients":["后"],"skipped":[],"sl":11544.675685684762,"issue":"","call":"路巴尔港的铁索连环","sl_before":{"前":8171.419625592243,"后":5081.985717542759,"中":11544.675685684762,"左":1718.72965745024,"右":1698.72965745024,"涛声":8658.506764263571},"expired_effects":[],"new_effect":"","route_before":{"前":"中","中":"中","右":"左","后":"前","C":"中"},"route_after":{"前":"中","中":"中","右":"左","后":"中","C":"中"},"sl_after":{"前":8171.419625592243,"后":5081.985717542759,"中":11544.675685684762,"左":1718.72965745024,"右":1698.72965745024,"涛声":8658.506764263571},"payload_note":"终局分配为演示；本步受术者：后。所需类别获加成，其他多种类别会减级。","endgame_positive":[{"category":"防御魔法","modifier":"+17%*SL","value":1962.5948665664098,"duration":"1"},{"category":"神圣援助","modifier":"+17%*SL","value":1962.5948665664098,"duration":"1"},{"category":"预知","modifier":"+17%*SL","value":1962.5948665664098,"duration":"1"},{"category":"时空魔法","modifier":"+17%*SL","value":1962.5948665664098,"duration":"1"}]},{"round":10,"kind":"zhan","zone":"中","cast":"左","role":"ally","second":"终局：局势发展","recipients":["右"],"skipped":[],"sl":11544.675685684762,"issue":"","call":"路巴尔港的铁索连环","sl_before":{"前":8171.419625592243,"后":5081.985717542759,"中":11544.675685684762,"左":1718.72965745024,"右":1698.72965745024,"涛声":8658.506764263571},"expired_effects":[],"new_effect":"","route_before":{"前":"中","中":"中","右":"左","后":"中","C":"中"},"route_after":{"前":"中","中":"中","右":"中","后":"中","C":"中"},"sl_after":{"前":8171.419625592243,"后":5081.985717542759,"中":11544.675685684762,"左":1718.72965745024,"右":1698.72965745024,"涛声":8658.506764263571},"payload_note":"终局分配为演示；本步受术者：右。所需类别获加成，其他多种类别会减级。","endgame_positive":[{"category":"光环","modifier":"+10%*SL","value":1154.4675685684763,"duration":"1"},{"category":"技艺","modifier":"+10%*SL","value":1154.4675685684763,"duration":"1"},{"category":"强化身体","modifier":"+10%*SL","value":1154.4675685684763,"duration":"1"},{"category":"护符","modifier":"+10%*SL","value":1154.4675685684763,"duration":"1"}]}],"free_uses":{"自由对弈：异色格象":5,"自由对弈：战略防御":5,"自由对弈：交汇点":5,"自由对弈：三次重复":5,"自由对弈：无子可动":5,"自由对弈：皇家捉双":3},"free_count":28,"final_positions":{"前":"中","中":"中","右":"中","后":"中","C":"中"},"status":"逐人免疫同时阻止移动与载荷的条件模型；未实机验证。行动/法力未实机验证。行动数由队友增益解决，不设七次上限。本线为 10 回合短开局：第 1 回合只走右排封闭式开局并垫一次干等；偶数回合走后中前，第 3 回合起奇数回合走左右。阻塞战术、质差补偿及其他中盘、布局只作用于征服王，队友不吃中盘。不选先攻冲锋。终局由第 10 回合陈列居中调用，五人同在中排；终局持续到第 11 回合结束。","endgame_assignment_example":{"后":"终局：关键局面","前":"终局：自然行棋","中":"终局：大行军","右":"终局：局势发展"},"audit":{"CM_recipients":["C"],"endgame_recipients":{"后":["终局：关键局面"],"前":["终局：自然行棋"],"中":["终局：大行军"],"右":["终局：局势发展"]},"actions_per_T":{"1":3,"2":6,"3":5,"4":6,"5":5,"6":6,"7":5,"8":7,"9":6,"10":9},"t11_expire_levels":{"前":2745.9928587713794,"后":3578.2560600925185,"中":6119.248918863897,"左":215.0,"右":195.0,"涛声":8658.506764263571},"action_budget_verified":false},"t11_expire_levels":{"前":2745.9928587713794,"后":3578.2560600925185,"中":6119.248918863897,"左":215.0,"右":195.0,"涛声":8658.506764263571}}}};
+let VIEW_MODE="五人";let SCENARIOS=ALL_SCENARIOS[VIEW_MODE];
+let INITIAL_CMD="左"; let ACTIONS=SCENARIOS[INITIAL_CMD].actions;
+
+const ZHAN_NAME = {左:'战阵：陈列在左', 前:'战阵：陈列在前', 中:'战阵：陈列居中', 右:'战阵：陈列在右', 后:'战阵：退后策应'};
+const SEAT_NAME = {前:'前排', 左:'左翼', 中:'中间', 右:'右翼', 后:'后排', 队后:'队伍后方'};
+const ANCHOR = {
+  前:[37.4,1.5], 左:[3.7,25.5], 中:[37.4,25.5], 右:[71.1,25.5], 后:[37.4,49.5], 队后:[37.4,76]
+};
+
+function zhanOfSeat(s) {
+  return ZHAN_NAME[s] || null;
+}
+function targetKind(a) {
+  if (!a) return null;
+  if (a.kind === 'special') return 'party';
+  if (a.kind !== 'zhan') return null;
+  return a.role === 'self' ? 'self' : 'cast'; // 自由对弈 / 布局 / 中盘 / 终局 / Checkmate: 打释放位置的队友和该位阵技
+}
+
+const SEATS = ['前','左','中','右','后','队后'];
+function initState() {
+  const occ={前:['前'],左:['左'],中:['中'],右:['右'],后:['后'],队后:[]};if(VIEW_MODE==='五人')occ[INITIAL_CMD]=[];return {occ,cmd:INITIAL_CMD};
+}
+function cloneState(s) {
+  const occ = {};
+  SEATS.forEach(k => { occ[k] = s.occ[k].slice(); });
+  return { occ, cmd: s.cmd };
+}
+function find(state, who) {
+  for (const s of SEATS) if (state.occ[s].indexOf(who) >= 0) return s;
+  return null;
+}
+// 单向送：释放位置上的人前往技能名那一格；目标格的人不动。指挥只在自己就站在释放位置时才被送走。
+function applyMove(state, dest, cast, recipients) {
+  const next = cloneState(state), affected = new Set(recipients || []);
+  if (cast !== dest) {
+    const moving = next.occ[cast].filter(who => affected.has(who));
+    next.occ[cast] = next.occ[cast].filter(who => !affected.has(who));
+    next.occ[dest] = next.occ[dest].concat(moving);
+  }
+  if (affected.has('C')) next.cmd = dest;
+  return next;
+}
+let STATES;
+function rebuildStates(){
+ STATES=[initState()];
+ ACTIONS.forEach(a=>{const prev=STATES[STATES.length-1];STATES.push(a.kind==='zhan'?applyMove(prev,a.zone,a.cast,a.recipients):cloneState(prev));});
+}
+rebuildStates();
+function movers(i) {
+  if (i === 0) return [];
+  const prev = STATES[i-1], next = STATES[i];
+  const out = [];
+  ['前','左','中','右','后'].forEach(who => {
+    const a = find(prev, who), b = find(next, who);
+    if (a && b && a !== b) out.push({who, from:a, to:b});
+  });
+  if (prev.cmd && next.cmd && prev.cmd !== next.cmd) {
+    out.push({who: 'C', from: prev.cmd, to: next.cmd});
+  }
+  return out;
+}
+function personName(who) { return who === 'C' ? '指挥' : (who + '位'); }
+function swapText(i) {
+  const ms = movers(i);
+  if (!ms.length) return '';
+  const allies = ms.filter(m => m.who !== 'C');
+  const cmd = ms.find(m => m.who === 'C');
+  const bits = allies.map(m => personName(m.who) + '　' + SEAT_NAME[m.from] + ' → ' + SEAT_NAME[m.to]);
+  if (!bits.length && !cmd) return '';
+  if (!bits.length) return '送出：指挥　' + SEAT_NAME[cmd.from] + ' → ' + SEAT_NAME[cmd.to];
+  return '送出：' + bits.join('；') + (cmd ? '；指挥　' + SEAT_NAME[cmd.from] + ' → ' + SEAT_NAME[cmd.to] : '');
+}
+
+function placeTokens(state) {
+  ['前','左','中','右','后'].forEach(w=>document.getElementById('tok-'+w).style.opacity='0');
+  SEATS.forEach(s => {
+    const seat = document.getElementById('s-' + s);
+    const n = state.occ[s].length;
+    if (seat) seat.classList.toggle('empty', n === 0 && state.cmd !== s);
+    const [x,y] = ANCHOR[s];
+    state.occ[s].forEach((who, i) => {
+      const el = document.getElementById('tok-' + who);
+      el.style.opacity = '1';
+      el.style.width = '10.5%'; el.style.height = '3.8%'; el.style.fontSize = '.65rem';
+      el.style.left = (x + 1.6 + (i % 2) * 11.5) + '%';
+      el.style.top = (y + 4.0 + Math.floor(i / 2) * 4.0) + '%';
+    });
+    if (state.cmd === s) {
+      const cmd = document.getElementById('tok-C');
+      cmd.style.opacity = '1';
+      cmd.style.left = (x + 3.6) + '%';
+      cmd.style.top = (y + 3.8 + n * 5.0) + '%';
+    }
+  });
+  if (SEATS.indexOf(state.cmd) < 0) {
+    document.getElementById('tok-C').style.opacity = '0.45';
+  }
+}
+
+function drawArrows(i) {
+  const svg = document.getElementById('arrows');
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+  const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+  [['arrow-ally','#f27d6a'],['arrow-cmd','#f0c45a']].forEach(([id,c]) => {
+    const m = document.createElementNS('http://www.w3.org/2000/svg', 'marker');
+    m.setAttribute('id', id);
+    m.setAttribute('viewBox', '0 0 8 8');
+    m.setAttribute('refX', '7'); m.setAttribute('refY', '4');
+    m.setAttribute('markerWidth', '6'); m.setAttribute('markerHeight', '6');
+    m.setAttribute('orient', 'auto');
+    const t = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    t.setAttribute('d', 'M0,0 L8,4 L0,8 Z');
+    t.setAttribute('fill', c);
+    m.appendChild(t);
+    defs.appendChild(m);
+  });
+  svg.appendChild(defs);
+  movers(i).forEach((mv, idx) => {
+    if (!mv.from || !mv.to) return;
+    const [x1,y1] = ANCHOR[mv.from], [x2,y2] = ANCHOR[mv.to];
+    const cx1 = x1 + 12.6, cy1 = y1 + 8.25, cx2 = x2 + 12.6, cy2 = y2 + 8.25;
+    // slight offset so overlapping arrows (cmd vs ally) don't fully coincide
+    const nudge = mv.who === 'C' ? 0 : (idx % 2 === 0 ? 1.4 : -1.4);
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    const mx = (cx1 + cx2) / 2 + nudge * 2;
+    const my = (cy1 + cy2) / 2 + nudge;
+    path.setAttribute('d', 'M' + cx1 + ',' + (cy1+nudge) + ' Q' + mx + ',' + my + ' ' + cx2 + ',' + (cy2+nudge));
+    path.setAttribute('class', mv.who === 'C' ? 'cmd' : 'ally');
+    path.setAttribute('marker-end', mv.who === 'C' ? 'url(#arrow-cmd)' : 'url(#arrow-ally)');
+    svg.appendChild(path);
+  });
+}
+
+function highlight(a, i) {
+  document.querySelectorAll('.seat').forEach(s => s.classList.remove('buff-ally','buff-cmd','cast-pos'));
+  document.querySelectorAll('.token').forEach(s => s.classList.remove('hit-ally','hit-cmd','moving'));
+  movers(i).forEach(m => {
+    const el = document.getElementById('tok-' + m.who);
+    if (el) el.classList.add('moving');
+  });
+  if (!a) return;
+  const kind = targetKind(a);
+  if (kind === 'party') {
+    SEATS.forEach(s => {
+      const seat = document.getElementById('s-' + s);
+      if (seat) seat.classList.add('buff-cmd');
+    });
+    ['C','前','左','中','右','后'].forEach(who => {
+      const el = document.getElementById('tok-' + who);
+      if (el) el.classList.add('hit-cmd');
+    });
+    return;
+  }
+  if (kind === 'self') (a.recipients || ['C']).forEach(who => document.getElementById('tok-'+who).classList.add('hit-cmd'));
+  if (a.cast) {
+    const cs = document.getElementById('s-' + a.cast);
+    if (cs) {
+      cs.classList.add('cast-pos');
+      if (kind === 'cast') cs.classList.add('buff-ally');
+    }
+    if (kind === 'cast') {
+      // 载荷打在送出前站在释放位置的所有队友
+      const whos = (a.recipients || []).filter(who => who !== 'C');
+      whos.forEach(who => {
+        const tok = document.getElementById('tok-' + who);
+        if (tok) tok.classList.add('hit-ally');
+      });
+    }
+  }
+}
+
+function stateSummary(s) {
+ const active=['前','左','中','右','后'];
+ const at={};active.forEach(p=>at[p]=s.occ[p].slice());if(at[s.cmd])at[s.cmd].push('C');
+ const groups=active.filter(p=>at[p].length).length;
+ const pairs=active.filter(p=>at[p].length>1).map(p=>SEAT_NAME[p]+'：'+at[p].map(personName).join('＋'));
+ const empty=active.filter(p=>!at[p].length).map(p=>SEAT_NAME[p]);
+ return (VIEW_MODE==='五人'?'五人':'六人')+'分占 '+groups+' 格；'+(pairs.length?'叠位 '+pairs.join('；'):'无叠位')+'；空格 '+(empty.join('、')||'无');
+}
+function zhansOf(r) {
+  return ACTIONS.filter(a => a.round===r && a.kind==='zhan').map(a => a.zone);
+}
+
+let idx = 0, playing = false, timer = null;
+
+function titleOf(i) {
+  if (i === 0) return '尚未开阵';
+  const a = ACTIONS[i-1];
+  if (a.kind === 'wait') return '干等着';
+  if (a.kind === 'special') return a.skill;
+  return (a.role === 'ally' ? '送队友 · ' : '主链 · ') + ZHAN_NAME[a.zone] + (a.issue ? ' ⚠锁冲突' : '');
+}
+function chainOf(i) {
+  if (i === 0) return (VIEW_MODE==='五人'?'开场：征服王加四位队友，征服王在':'开场：征服王加五位队友，征服王在')+SEAT_NAME[INITIAL_CMD]+'。';
+  const a = ACTIONS[i-1];
+  const cast = a.cast ? ('释放位置：' + SEAT_NAME[a.cast]) : '';
+  if (a.kind === 'wait') return '不送人，垫掉一个行动。';
+  if (a.kind === 'special') return '调用 ' + a.call + '（全体）　模型SL '+a.sl+'；未实机验证。';
+  return '把' + SEAT_NAME[a.cast] + '的人送往' + SEAT_NAME[a.zone] + '　·　调用 ' + a.call + '  →  二调 ' + a.second + (a.sl != null ? '　·　施法SL '+a.sl : '') + (a.recipients ? '　·　受术者：'+a.recipients.map(personName).join('、') : '') + (a.skipped && a.skipped.length ? '　·　已有同阵效果，留在原位：'+a.skipped.map(personName).join('、') : '') + (a.issue ? '　⚠ '+a.issue : '');
+}
+function tagHtml(i) {
+  if (i === 0) return '';
+  const a = ACTIONS[i-1];
+  let h = '';
+  if (a.cast) h += '<span class="tag cast">释放：' + SEAT_NAME[a.cast] + '</span>';
+  const kind = targetKind(a);
+  if (kind === 'party') {
+    h += '<span class="tag cmd">涛声 · 己方全体（含指挥）</span>';
+  } else if (kind === 'self') {
+    h += '<span class="tag cmd">主链 · 征服王及同格有效目标</span>';
+  } else if (kind === 'cast') {
+    const zhan = zhanOfSeat(a.cast);
+    const who = a.second ? a.second.split('：')[0] : '载荷';
+    h += '<span class="tag ally">' + who + ' · 作用于' + SEAT_NAME[a.cast] + '队友' + '</span>';
+  } else {
+    h += '<span class="tag none">不打载荷</span>';
+  }
+  return h;
+}
+
+const SL_BASE={"前": 205.0, "后": 200.0, "中": 200.0, "左": 215.0, "右": 195.0, "涛声": 0.0};
+const SL_ORDER=['前','左','中','右','后','涛声'];
+const SL_LABEL={前:'陈列在前',左:'陈列在左',中:'陈列居中',右:'陈列在右',后:'退后策应',涛声:'大陆尽头的涛声'};
+function numberSL(v){return v.toFixed(2);}
+function renderLevels(){
+ const a=idx?ACTIONS[idx-1]:null,before=a?a.sl_before:SL_BASE,after=a?a.sl_after:SL_BASE;
+ const dir=a&&a.kind!=='wait'?(a.zone||'涛声'):null;
+ document.getElementById('sl-cast').textContent=!a?'开场技能等级':a.kind==='wait'?'本步干等着，不施放技能':('本步 '+SL_LABEL[dir]+' 的锁定等级：'+numberSL(before[dir]));
+ document.getElementById('sl-rows').innerHTML=SL_ORDER.map(p=>{const delta=after[p]-before[p];return '<tr'+(p===dir?' class="casting"':'')+'><td>'+SL_LABEL[p]+'</td><td>'+numberSL(before[p])+'</td><td>'+numberSL(after[p])+'</td><td>'+(Math.abs(delta)<1e-8?'—':(delta>0?'+':'')+numberSL(delta))+'</td></tr>';}).join('');
+ const notes=[];
+ if(a&&a.expired_effects.length)notes.push('本步行动前失效：'+[...new Set(a.expired_effects)].join('、'));
+ if(a&&a.new_effect)notes.push('本步征服王获得：'+a.new_effect);
+ if(a&&a.role==='ally')notes.push('本步载荷作用于队友，不增加征服王的技能等级');
+ if(a&&a.endgame_positive)notes.push('终局正向加成：'+a.endgame_positive.map(e=>e.category+' +'+numberSL(e.value)+'级').join('、')+'；同受术者的其他多种类别同时减级，效果到第11回合结束');
+ document.getElementById('sl-effects').textContent=notes.join('；');
+}
+
+function render() {
+  renderLevels();
+  const a = idx===0 ? null : ACTIONS[idx-1];
+  placeTokens(STATES[idx]);
+  drawArrows(idx);
+  highlight(a, idx);
+  document.getElementById('occupancy').textContent = stateSummary(STATES[idx]);
+  const sl = document.getElementById('swap-line');
+  const st = swapText(idx);
+  sl.textContent = st;
+  sl.style.display = st ? 'block' : 'none';
+  const rnd = idx===0 ? 0 : ACTIONS[idx-1].round;
+  document.getElementById('round-lab').textContent = idx===0 ? '开场' : ('第 ' + rnd + ' 回合');
+  document.getElementById('step-title').textContent = titleOf(idx);
+  document.getElementById('step-chain').textContent = chainOf(idx);
+  document.getElementById('step-tag').innerHTML = tagHtml(idx);
+  document.getElementById('round-zhans').innerHTML = rnd ? ('本回战阵：<b>' + zhansOf(rnd).join('　') + '</b>') : '';
+  document.querySelectorAll('.log .row').forEach((el, j) => el.classList.toggle('on', j === idx-1));
+  const on = document.querySelector('.log .row.on');
+  const log = document.getElementById('log');
+  const box = document.querySelector('details.logbox');
+  // 只在清单内部滚动，绝不拉动整页，避免播放时跳离站位图
+  if (on && log && box && box.open) {
+    const top = on.offsetTop - log.clientHeight / 2 + on.offsetHeight / 2;
+    log.scrollTop = Math.max(0, top);
+  }
+  document.getElementById('btn-prev').disabled = idx<=0;
+  document.getElementById('btn-next').disabled = idx>=ACTIONS.length;
+  document.querySelectorAll('#round-btns button').forEach((b, i) => b.classList.toggle('on', rnd===i+1));
+}
+
+function buildLog() {
+  const log = document.getElementById('log');
+  log.innerHTML='';
+  let lastR = 0;
+  ACTIONS.forEach((a,i) => {
+    if (a.round !== lastR) {
+      lastR = a.round;
+      const h = document.createElement('div');
+      h.className = 't';
+      h.textContent = '第 ' + a.round + ' 回合　战阵 ' + zhansOf(a.round).join(' ');
+      log.appendChild(h);
+    }
+    const row = document.createElement('div');
+    row.className = 'row';
+    const k = targetKind(a);
+    const cast = a.cast ? '　释放' + SEAT_NAME[a.cast] : '';
+    if (a.kind==='wait') row.textContent = '干等着' + cast;
+    else if (a.kind==='special') row.textContent = a.skill + ' → ' + a.call + '  · 己方全体' + cast;
+    else {
+      const zhan = zhanOfSeat(a.cast);
+      const sw = swapText(i+1);
+      row.textContent = '送' + SEAT_NAME[a.cast] + '去' + SEAT_NAME[a.zone] + '  →  ' + a.second + '  · 作用于' + (a.role === 'self' ? '征服王' : SEAT_NAME[a.cast] + '队友') + (a.role === 'self' && zhan ? '+' + zhan.replace('战阵：','') : '') + (sw ? '  · ' + sw : '');
+    }
+    if(a.kind!=='wait')row.textContent+='　· 锁定SL '+numberSL(a.sl);
+    row.addEventListener('click', () => { stop(); idx = i+1; render(); });
+    log.appendChild(row);
+  });
+}
+
+function buildRoundBtns() {
+  const box = document.getElementById('round-btns');
+  box.innerHTML='';
+  const n = ACTIONS[ACTIONS.length-1].round;
+  for (let r=1;r<=n;r++) {
+    const b = document.createElement('button');
+    b.type='button';
+    b.textContent = 'T'+r;
+    b.addEventListener('click', () => {
+      stop();
+      idx = ACTIONS.findIndex(a => a.round===r) + 1;
+      render();
+    });
+    box.appendChild(b);
+  }
+}
+
+function next() {
+  if (idx < ACTIONS.length) { idx++; render(); return true; }
+  stop(); return false;
+}
+function prev() { if (idx>0) { idx--; render(); } }
+function stop() {
+  playing=false; clearTimeout(timer);
+  document.getElementById('btn-play').textContent='播放';
+}
+function play() {
+  if (playing) { stop(); return; }
+  if (idx>=ACTIONS.length) idx=0;
+  playing=true;
+  document.getElementById('btn-play').textContent='暂停';
+  const tick = () => {
+    if (!playing) return;
+    if (!next()) return;
+    timer = setTimeout(tick, +document.getElementById('spd').value);
+  };
+  tick();
+}
+
+['C','前','左','中','右','后'].forEach(who => {
+  const d = document.createElement('div');
+  d.id = 'tok-' + who;
+  d.className = 'token ' + (who==='C' ? 'cmd' : 't t-'+who);
+  d.textContent = who==='C' ? '指挥' : (who+'位');
+  document.getElementById('field').appendChild(d);
+});
+
+function scenarioSummary(){
+ const d=SCENARIOS[INITIAL_CMD];
+ document.getElementById('scenario-summary').textContent='五人／左翼起步；第10回合9行动（含涛声），终局持续至第11回合结束，不选先攻冲锋；自由对弈 '+d.free_count+' 次。'+Object.entries(d.free_uses).map(([k,n])=>k+' '+n+'次').join('，');
+}
+document.getElementById('start-choice').addEventListener('change',e=>{
+ stop(); INITIAL_CMD=e.target.value; ACTIONS=SCENARIOS[INITIAL_CMD].actions; idx=0;
+ rebuildStates(); buildLog(); buildRoundBtns(); scenarioSummary(); render();
+});
+document.getElementById('mode-choice').addEventListener('change',e=>{stop();VIEW_MODE=e.target.value;SCENARIOS=ALL_SCENARIOS[VIEW_MODE];ACTIONS=SCENARIOS[INITIAL_CMD].actions;idx=0;rebuildStates();buildLog();buildRoundBtns();scenarioSummary();render();});
+scenarioSummary();
+buildLog();
+buildRoundBtns();
+document.getElementById('btn-next').addEventListener('click', () => { stop(); next(); });
+document.getElementById('btn-prev').addEventListener('click', () => { stop(); prev(); });
+document.getElementById('btn-play').addEventListener('click', play);
+document.getElementById('btn-reset').addEventListener('click', () => { stop(); idx=0; render(); });
+if (window.matchMedia('(max-width: 859px)').matches) {
+  const box = document.querySelector('details.logbox');
+  if (box) box.open = false;
+}
+render();
+</script>
+</body>
+</html>
