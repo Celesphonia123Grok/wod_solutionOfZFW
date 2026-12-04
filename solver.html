@@ -41,7 +41,7 @@
 <div class="wrap">
   <nav><a href="index.html">返回方案目录</a></nav>
   <h1>征服王分区求解器</h1>
-  <p>输入右阵初始等级 x，选择五分区、六分区或两者一起求。求解在浏览器里完成，不必连接服务器。六分区每回合固定正面冲锋，回合前至多一次战阵（自由对弈也计入）；五分区左翼起步，全程不选先攻冲锋。</p>
+  <p>输入右阵初始等级 x，选择五分区、六分区或两者一起求。可选用一次性五阵加成 y，并选择自由时机或开场固定施放。求解在浏览器里完成，不必连接服务器。六分区每回合固定正面冲锋，回合前至多一次战阵（自由对弈也计入）；五分区左翼起步，全程不选先攻冲锋。</p>
   <section class="panel">
     <div class="row">
       <div class="field">
@@ -60,6 +60,21 @@
         <label for="cards">自选终局（可选）</label>
         <input id="cards" type="text" placeholder="留空则使用示例分配">
         <p class="hint">编号 1 关键局面、2 决定性优势、3 双将、4 古典战术、5 大行军、6 孤兵、7 局势发展、8 自然行棋。六分区依次对应原前、左、右、中、后，例如 8,5,7,4,1；五分区对应原前、右、中、后，例如 8,7,5,1。须各不相同。自选终局时请只选一个分区。</p>
+      </div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label for="y">一次性五阵加成 y（可选）</label>
+        <input id="y" type="text" inputmode="decimal" placeholder="留空则按原模式">
+        <p class="hint">在某一回合主轴第一步前给五阵同时加上该值，随后随中盘百分比传递。留空则与不填加成时相同。</p>
+      </div>
+      <div class="field" id="timingField" hidden>
+        <label for="timing">加成时机</label>
+        <select id="timing">
+          <option value="free">自由选择时机</option>
+          <option value="opening">开场固定施放</option>
+        </select>
+        <p class="hint">自由选择时机会在主轴上自动取杠杆最高的回合；开场固定施放始终在 T1 第一步前施放。</p>
       </div>
     </div>
     <div class="actions">
@@ -159,8 +174,9 @@ function parseCards(text, mode) {
 
 function emptyLocks(n) { return Array.from({length: n}, () => [0,0,0,0,0]); }
 
-function slOf(bases, buffs, z, t) {
+function slOf(bases, buffs, z, t, y, buffTurn) {
   let total = bases[z];
+  if (buffTurn && t === buffTurn && y) total += y;
   for (const b of buffs) {
     if (b.expire >= t && (b.mask & BIT[z])) total += b.flat;
   }
@@ -213,7 +229,184 @@ function bestAxisTable(x) {
   return [bestI, best, bestAxis];
 }
 
-function simulate(actions, mode, x) {
+const FULL_DEN = 6250000000000n;
+const Q = [130, 130, 140, 3, 5, 6, 5, 5, 4, 4, 6, 6];
+
+function parseDecimal(s) {
+  s = String(s == null ? "" : s);
+  const begin = s.search(/\S/), end = s.search(/\s*$/);
+  if (begin >= 0) s = s.slice(begin, end);
+  if (s.startsWith("+")) s = s.slice(1);
+  let places = 0;
+  const dot = s.indexOf(".");
+  if (dot >= 0) {
+    places = s.length - dot - 1;
+    s = s.slice(0, dot) + s.slice(dot + 1);
+  }
+  if (!s || /[^0-9]/.test(s)) {
+    throw new Error("请输入非负整数或十进制小数，例如 195 或 240.5。");
+  }
+  while (places && s.endsWith("0")) {
+    s = s.slice(0, -1);
+    places--;
+  }
+  s = s.replace(/^0+(?=\d)/, "") || "0";
+  return { num: BigInt(s), places };
+}
+
+function decimalString(num, places) {
+  let s = num.toString();
+  const neg = s.startsWith("-");
+  if (neg) s = s.slice(1);
+  if (places) {
+    if (s.length <= places) s = "0".repeat(places + 1 - s.length) + s;
+    s = s.slice(0, s.length - places) + "." + s.slice(s.length - places);
+    s = s.replace(/0+$/, "").replace(/\.$/, "");
+  } else if (!s) s = "0";
+  return (neg ? "-" : "") + s;
+}
+
+function makeInput(x, y) {
+  const xs = parseDecimal(x);
+  if (y == null || String(y).trim() === "") {
+    return {
+      num: xs.num,
+      yNum: 0n,
+      den: 10n ** BigInt(xs.places),
+      places: xs.places,
+      xText: decimalString(xs.num, xs.places),
+      yText: "0"
+    };
+  }
+  const ys = parseDecimal(y);
+  const places = Math.max(xs.places, ys.places);
+  const num = xs.num * (10n ** BigInt(places - xs.places));
+  const yNum = ys.num * (10n ** BigInt(places - ys.places));
+  return {
+    num, yNum, den: 10n ** BigInt(places), places,
+    xText: decimalString(num, places),
+    yText: decimalString(yNum, places)
+  };
+}
+
+function simulateRoute(route, buffTurn) {
+  if (buffTurn == null) buffTurn = 0;
+  if (!route || !route.length) throw new Error("空路线");
+  const scores = [];
+  const buffs = [];
+  const last = [-2, -2, -2, -2, -2];
+  const counts = Array(12).fill(0);
+  for (let i = 0; i < route.length; i++) {
+    const step = route[i];
+    const t = step[0], d = step[1], p = step[2];
+    if (d < 0 || d > 4 || p < 0 || p > 12 || t < 1 || t <= last[d] + 1 ||
+        (i && t < route[i - 1][0]) || ((p === 12) !== (i + 1 === route.length))) {
+      throw new Error("回放的时序或送位不合法");
+    }
+    last[d] = t;
+    let a = FULL_DEN, b = FULL_DEN * BigInt(ZONE_OFFSETS[d]), buff = (t === buffTurn ? FULL_DEN : 0n);
+    for (const g of buffs) {
+      if (g.end >= t && (g.mask & (1 << d))) {
+        a += g.a; b += g.b; buff += g.buff;
+      }
+    }
+    scores.push({a, b, buff, t, d, p});
+    if (p === 12) continue;
+    if (++counts[p] > USES[p]) throw new Error("棋子超出库存");
+    let change;
+    if (p < 3) change = {a: 0n, b: FULL_DEN * BigInt(Q[p]), buff: 0n};
+    else {
+      const q = BigInt(Q[p]);
+      change = {a: (a * q) / 10n, b: (b * q) / 10n, buff: (buff * q) / 10n};
+    }
+    buffs.push({end: t + 1, mask: MASKS[p], ...change});
+  }
+  return scores;
+}
+
+function inputValue(inp, v) {
+  return inp.num * v.a + inp.den * v.b + (v.buff ? inp.yNum * v.buff : 0n);
+}
+
+function levelString(inp, v, legacy) {
+  const n = inputValue(inp, v) * (legacy ? 12n : 16n);
+  return decimalString(n, inp.places + 14);
+}
+
+function lastAxisTurn(route) { return route[route.length - 1][0]; }
+
+function bestBuffTurn(route) {
+  let turn = 1, best = 0n;
+  const T = lastAxisTurn(route);
+  for (let t = 1; t <= T; t++) {
+    const k = simulateRoute(route, t).at(-1).buff;
+    if (k > best) { best = k; turn = t; }
+  }
+  return turn;
+}
+
+function evaluateBuff(x, y, timing) {
+  const inp0 = makeInput(x, 0);
+  const inp = makeInput(x, y);
+  let origI = 0, origScore = null;
+  const noBuff = [];
+  for (let i = 0; i < AXIS_TABLES.length; i++) {
+    const v = simulateRoute(AXIS_TABLES[i], 0).at(-1);
+    const sc = inputValue(inp0, v);
+    noBuff.push({i, v, sc, cm: levelString(inp0, v), tao: levelString(inp0, v, true)});
+    if (origScore == null || sc > origScore) { origScore = sc; origI = i; }
+  }
+  const opening = timing === "opening";
+  const positive = inp.yNum > 0n;
+  let chosenI = origI, chosenT = 1, chosenV;
+  if (!positive) {
+    chosenV = simulateRoute(AXIS_TABLES[origI], 1).at(-1);
+  } else {
+    let bestVal = null;
+    for (let i = 0; i < AXIS_TABLES.length; i++) {
+      const t = opening ? 1 : bestBuffTurn(AXIS_TABLES[i]);
+      const v = simulateRoute(AXIS_TABLES[i], t).at(-1);
+      const sc = inputValue(inp, v);
+      if (bestVal == null || sc > bestVal) {
+        bestVal = sc; chosenI = i; chosenT = t; chosenV = v;
+      }
+    }
+  }
+  let originalBest;
+  const orig = AXIS_TABLES[origI];
+  if (opening) originalBest = simulateRoute(orig, 1).at(-1);
+  else {
+    originalBest = simulateRoute(orig, 1).at(-1);
+    for (let j = 2; j <= lastAxisTurn(orig); j++) {
+      const v = simulateRoute(orig, j).at(-1);
+      if (v.buff > originalBest.buff) originalBest = v;
+    }
+  }
+  const same = inputValue(inp, originalBest) === inputValue(inp, chosenV);
+  return {
+    original_table: origI,
+    no_buff_cm: noBuff[origI].cm,
+    no_buff_tao: noBuff[origI].tao,
+    chosen_table: chosenI,
+    buff_turn: chosenT,
+    cm: levelString(inp, chosenV),
+    tao: levelString(inp, chosenV, true),
+    original_best_cm: levelString(inp, originalBest),
+    same,
+    opening,
+    timing: opening ? "opening" : "free",
+    y_text: inp.yText,
+    x_text: inp.xText,
+    y_num: Number(inp.yText),
+    positive,
+    axis_source: "builtin_tables"
+  };
+}
+
+function simulate(actions, mode, x, opts) {
+  opts = opts || {};
+  const y = opts.y || 0;
+  const buffTurn = opts.buffTurn || 0;
   const names = peopleNames(mode);
   const n = names.length;
   const pos = initialPositions(mode);
@@ -288,7 +481,7 @@ function simulate(actions, mode, x) {
     }
     const [hits, skips] = recipientsAndSkips(pos, locks, src, dst, t);
     const until = lockUntilFor(typ, t);
-    const caller = slOf(bases, buffs, dst, t);
+    const caller = slOf(bases, buffs, dst, t, y, buffTurn);
     if (typ === TYPE_END) v = fmtNum(cmSl || caller);
     else if (typ === TYPE_FREE) v = "";
     else v = fmtNum(caller);
@@ -380,19 +573,36 @@ function freeSummary(usesFree) {
   return s;
 }
 
-function renderHtml(res, mode, x) {
+function renderHtml(res, mode, x, opts) {
+  opts = opts || {};
   const names = peopleNames(mode);
-  const title = (mode === 6 ? "六分区" : "五分区") + " · x = " + fmtNum(x);
+  let title = (mode === 6 ? "六分区" : "五分区") + " · x = " + fmtNum(x);
+  if (opts.buffTurn) {
+    const yText = opts.yText != null ? opts.yText : fmtNum(opts.y);
+    title += " · T" + opts.buffTurn + " 主轴第一步前五阵 +" + yText;
+  }
   const nTm = names.length - 1;
   const introTail = mode === 6
     ? "每回合固定正面冲锋，终局次回合继续冲锋。"
     : "征服王左翼起步，全程不选先攻冲锋。";
   const cmT = res.cm_turn || 10;
   const capS = preroundSummary(mode, res.preround_counts);
+  const cmText = res.cm_text || fmtNum(res.cm_sl);
+  const taoText = res.tao_text || fmtNum(res.tao_sl);
+  let buffLine = "";
+  if (opts.buff) {
+    const ev = opts.buff;
+    const when = ev.opening ? "开场固定施放" : "自由选择时机";
+    buffLine = "<p>一次性五阵加成 y = " + ev.y_text + "，于 T" + ev.buff_turn
+      + " 主轴第一步前施放（" + when + "）。无加成 Checkmate " + ev.no_buff_cm
+      + "。沿用原主轴的最高值 " + ev.original_best_cm
+      + (ev.same ? "，原路线仍最优。" : "，达到新最高值需要改线。") + "</p>";
+  }
   const intro = "<h1>" + title + "</h1><p>征服王单吃 Checkmate，" + nTm + " 名队友各吃一种满值终局。"
     + introTail + capS + "</p>"
-    + "<p class='value'><b>Checkmate／队友终局</b> " + fmtNum(res.cm_sl)
-    + "　 <b>涛声</b> " + fmtNum(res.tao_sl) + "</p>"
+    + "<p class='value'><b>Checkmate／队友终局</b> " + cmText
+    + "　 <b>涛声</b> " + taoText + "</p>"
+    + buffLine
     + "<p>终局有效至 T" + (cmT + 1) + " 结束。</p>"
     + "<p>" + freeSummary(res.uses_free) + "</p>";
 
@@ -495,35 +705,69 @@ function remapEndgameCards(actions, mode, cards) {
   });
 }
 
-function searchPlan(mode, x, cardsText) {
+function searchPlan(mode, x, cardsText, opts) {
   const t0 = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+  opts = opts || {};
   let cards;
   try { cards = parseCards(cardsText, mode); }
   catch (e) { return {ok:false, errors:[e.message], html:null, meta:{}}; }
-  const [idx, bound] = bestAxisTable(x);
-  const key = (mode === 6 ? "six" : "five") + "_table" + idx;
   const now = () => (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
   const elapsed = () => (now() - t0) / 1000;
+  const yRaw = opts.y;
+  const hasY = yRaw != null && String(yRaw).trim() !== "";
+  const timing = opts.timing === "opening" ? "opening" : "free";
+  let ev = null, idx, bound, simOpts = undefined, htmlOpts = undefined;
+  if (!hasY) {
+    const picked = bestAxisTable(x);
+    idx = picked[0];
+    bound = picked[1];
+  } else {
+    ev = evaluateBuff(x, yRaw, timing);
+    idx = ev.chosen_table;
+    bound = Number(ev.cm);
+    simOpts = {y: ev.y_num, buffTurn: ev.buff_turn};
+    htmlOpts = {y: ev.y_num, yText: ev.y_text, buffTurn: ev.buff_turn, buff: ev};
+  }
+  const key = (mode === 6 ? "six" : "five") + "_table" + idx;
+  const failMsg = "已求出最优主轴，未找到可复核的方案。此结果不证明无解。";
   if (SKELETONS[key]) {
     const acts = remapEndgameCards(actionsFromSkel(SKELETONS[key]), mode, cards);
-    const res = simulate(acts, mode, x);
-    if (res.ok && Math.abs(res.cm_sl - bound) < 1e-9) {
+    const res = simulate(acts, mode, x, simOpts);
+    const rawCm = res.cm_sl;
+    if (hasY) {
+      res.cm_text = ev.cm;
+      res.tao_text = ev.tao;
+      res.cm_sl = Number(ev.cm);
+      res.tao_sl = Number(ev.tao);
+    }
+    if (res.ok && Math.abs(rawCm - bound) < 1e-9) {
+      const meta = {
+        axis_table: idx, axis_bound: bound, best_bound: bound, best_table: idx,
+        cm_sl: res.cm_sl, tao_sl: res.tao_sl, cm_turn: res.cm_turn,
+        free_total: res.uses_free.reduce((p,c)=>p+c,0), elapsed: elapsed(),
+        matches_bound: true,
+        axis_source: "builtin_tables"
+      };
+      if (ev) {
+        meta.buff = ev;
+        meta.buff_turn = ev.buff_turn;
+        meta.no_buff_cm = ev.no_buff_cm;
+        meta.original_best_cm = ev.original_best_cm;
+        meta.same_axis = ev.same;
+        meta.cm_text = ev.cm;
+        meta.tao_text = ev.tao;
+      }
       return {
-        ok: true, result: res, html: renderHtml(res, mode, x), errors: [],
-        meta: {
-          axis_table: idx, axis_bound: bound, best_bound: bound, best_table: idx,
-          cm_sl: res.cm_sl, tao_sl: res.tao_sl, cm_turn: res.cm_turn,
-          free_total: res.uses_free.reduce((p,c)=>p+c,0), elapsed: elapsed(),
-          matches_bound: true
-        }
+        ok: true, result: res, html: renderHtml(res, mode, x, htmlOpts), errors: [],
+        meta
       };
     }
     return {ok:false, result:null, html:null,
-      errors: (res.errors && res.errors.length) ? res.errors : ["未找到可复核的方案。此结果不证明无解。"],
-      meta:{best_bound:bound, axis_table:idx, elapsed: elapsed(), matches_bound:false}};
+      errors: (res.errors && res.errors.length) ? res.errors : [failMsg],
+      meta:{best_bound:bound, axis_table:idx, elapsed: elapsed(), matches_bound:false, buff: ev}};
   }
-  return {ok:false, result:null, html:null, errors:["未找到可复核的方案。此结果不证明无解。"],
-    meta:{best_bound:bound, axis_table:idx, elapsed: elapsed(), matches_bound:false}};
+  return {ok:false, result:null, html:null, errors:[failMsg],
+    meta:{best_bound:bound, axis_table:idx, elapsed: elapsed(), matches_bound:false, buff: ev}};
 }
 
 function exportForTests() {
@@ -531,14 +775,15 @@ function exportForTests() {
     basesFromX, USES, MASKS, LAYOUT_FLATS, MID_PCT, PERM_LOCK, lockUntilFor,
     recipientsAndSkips, emptyLocks, simulate, scoreAxis, bestAxisTable, searchPlan,
     fmtNum, parseCards, TYPE_CHARGE, TYPE_FREE, TYPE_CM, TYPE_END, TYPE_FENG,
-    ZONES, FREE_NAMES, END_NAMES, LAYOUT_NAMES, MID_NAMES, peopleNames
+    ZONES, FREE_NAMES, END_NAMES, LAYOUT_NAMES, MID_NAMES, peopleNames,
+    FULL_DEN, Q, parseDecimal, makeInput, simulateRoute, inputValue, levelString,
+    bestBuffTurn, evaluateBuff, AXIS_TABLES
   };
 }
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = exportForTests();
 }
-
 </script>
 <script>
 (function(){
@@ -560,17 +805,25 @@ if (typeof module !== "undefined" && module.exports) {
     return n;
   }
 
-  function runOne(mode, x, cards){
-    return searchPlan(mode, x, cards);
+  function toggleTiming(){
+    $("timingField").hidden = !$("y").value.trim();
   }
+  $("y").addEventListener("input", toggleTiming);
+  toggleTiming();
 
   $("run").onclick = function(){
     results.innerHTML = "";
     lastHtmls = [];
     $("dl").disabled = true;
-    let x, mode, cards;
+    let x, mode, cards, yRaw, timing;
     try { x = parseX($("x").value); }
     catch(e){ setStatus(e.message, true); return; }
+    yRaw = $("y").value.trim();
+    timing = $("timing").value === "opening" ? "opening" : "free";
+    if (yRaw) {
+      try { parseX(yRaw); }
+      catch(e){ setStatus(e.message, true); return; }
+    }
     mode = $("mode").value;
     cards = $("cards").value.trim();
     if (cards && mode === "both") {
@@ -578,11 +831,12 @@ if (typeof module !== "undefined" && module.exports) {
       return;
     }
     const modes = mode === "both" ? [6, 5] : [Number(mode)];
-    setStatus("正在核验公平棋池的全局上界…");
+    const opts = yRaw ? {y: yRaw, timing: timing} : {};
+    setStatus("正在求解…");
     $("run").disabled = true;
     // Use a worker so the tab stays responsive if a later search grows.
     const coreText = document.getElementById("core").textContent;
-    const workerSrc = coreText + "\n;self.onmessage=function(ev){const {mode,x,cards}=ev.data;const out=searchPlan(mode,x,cards);self.postMessage({mode,out});};";
+    const workerSrc = coreText + "\n;self.onmessage=function(ev){const {mode,x,cards,opts}=ev.data;const out=searchPlan(mode,x,cards,opts);self.postMessage({mode,out});};";
     const blob = new Blob([workerSrc], {type:"text/javascript"});
     const url = URL.createObjectURL(blob);
     const w = new Worker(url);
@@ -592,13 +846,13 @@ if (typeof module !== "undefined" && module.exports) {
       if (!queue.length){
         w.terminate();
         URL.revokeObjectURL(url);
-        finish(acc, x);
+        finish(acc, x, opts);
         $("run").disabled = false;
         return;
       }
       const m = queue.shift();
       setStatus(m===6 ? "正在求解六分区…" : "正在求解五分区…");
-      w.postMessage({mode:m, x, cards});
+      w.postMessage({mode:m, x, cards, opts});
     }
     w.onmessage = ev => { acc.push(ev.data); next(); };
     w.onerror = ev => {
@@ -610,10 +864,11 @@ if (typeof module !== "undefined" && module.exports) {
     next();
   };
 
-  function finish(acc, x){
+  function finish(acc, x, opts){
     results.innerHTML = "";
     lastHtmls = [];
     const parts = [];
+    opts = opts || {};
     for (const {mode, out} of acc){
       const name = mode===6 ? "六分区" : "五分区";
       if (!out.ok){
@@ -628,14 +883,27 @@ if (typeof module !== "undefined" && module.exports) {
       lastHtmls.push({name, html: out.html, x, mode});
       const box = document.createElement("section");
       box.className = "panel";
-      let note = "";
-      note = "<p>已求出上界方案，Checkmate／队友终局 " + fmtNum(out.meta.cm_sl) + "，涛声 " + fmtNum(out.meta.tao_sl) + "。</p>";
+      const cmShow = meta.cm_text || fmtNum(meta.cm_sl);
+      const taoShow = meta.tao_text || fmtNum(meta.tao_sl);
+      let note = "<p>已在三套内置主轴中求得可复核方案，Checkmate／队友终局 " + cmShow + "，涛声 " + taoShow + "。</p>";
+      if (meta.buff) {
+        const ev = meta.buff;
+        const when = ev.opening ? "开场固定施放" : "自由选择时机";
+        note += "<p>无加成 Checkmate " + ev.no_buff_cm + "。</p>";
+        note += "<p>" + when + "　T" + ev.buff_turn + " 第一步前施放"
+          + (ev.positive ? "" : "（y=0，各回合等效）") + "。</p>";
+        note += "<p>所选主轴 Checkmate " + ev.cm + "　涛声 " + ev.tao + "。</p>";
+        note += "<p>沿用原主轴的最高值 " + ev.original_best_cm
+          + (ev.same ? "，原路线仍最优。" : "，达到新最高值需要改线。") + "</p>";
+      }
       const iframe = document.createElement("iframe");
       iframe.className = "result";
       iframe.title = name + " 方案回放";
       iframe.srcdoc = out.html;
       const h = document.createElement("h2");
-      h.textContent = name + " · x = " + fmtNum(x);
+      let head = name + " · x = " + fmtNum(x);
+      if (meta.buff_turn) head += " · T" + meta.buff_turn + " 主轴第一步前五阵 +" + meta.buff.y_text;
+      h.textContent = head;
       box.appendChild(h);
       const p = document.createElement("div");
       p.innerHTML = note;
